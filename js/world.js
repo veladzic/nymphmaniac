@@ -875,6 +875,23 @@ export class World {
   setPov(on) { this.pov = !!on; this.resize(); }
   setZoom(z) { if ((this.zoom || 1) === z) return; this.zoom = z; this.resize(); }
 
+  // Ein Schnappschuss des laufenden Bildes, klein und als JPEG, damit er in den
+  // Spielstand passt.
+  //
+  // Er muss im selben Arbeitsschritt genommen werden wie das Zeichnen: Ohne
+  // preserveDrawingBuffer gibt der Browser den Zeichenpuffer nach dem Bild wieder frei,
+  // und eine Aufnahme aus einem spaeteren Ereignis - einem Klick zum Beispiel - liefert
+  // nur noch Schwarz. Deshalb loest die Kamera nicht selbst aus, sondern setzt eine
+  // Fahne, die die Hauptschleife unmittelbar nach world.update() abraeumt.
+  schnappschuss(w = 360) {
+    const c = this.renderer.domElement;
+    const h = Math.max(1, Math.round(w * c.height / Math.max(1, c.width)));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(c, 0, 0, w, h);
+    try { return cv.toDataURL('image/jpeg', 0.62); } catch (e) { return ''; }
+  }
+
   setQuality(hi) {
     // auch sparsam bleibt die Nachbearbeitung an: sie glaettet die Kanten (FXAA), nur Bloom und Strahlen entfallen
     this.hi = hi; this.fxWater = hi; this.fxPost = true; this._cheap = !hi; this._slow = 0;

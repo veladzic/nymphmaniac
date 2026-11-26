@@ -261,6 +261,13 @@ export class Sfx {
     this.burst(0.2, 0.3, 850, -0.5, 0.5, true, 0.19);     // Echo vom Hang, erst links
     this.burst(0.34, 0.15, 480, 0.6, 0.5, true, 0.46);    // dann schwaecher von der anderen Seite
   }
+  // Der Verschluss: zwei harte, sehr kurze Klicks dicht hintereinander - aufziehen und
+  // ausloesen. Laenger gezogen klingt es nach Tastatur, nicht nach Kamera.
+  foto() {
+    this.burst(0.012, 0.5, 2600, 0, 1.4, true);
+    this.tone(2400, 1100, 0.02, 0.18, 'square');
+    this.burst(0.03, 0.35, 1500, 0, 1.2, true, 0.055);
+  }
   tick() { this.tone(900, 700, 0.03, 0.05, 'triangle'); }
   reel() { this.tone(1500, 1200, 0.025, 0.07, 'square'); }
   snap() { this.tone(300, 60, 0.2, 0.3, 'sawtooth'); this.burst(0.1, 0.4, 4000); }

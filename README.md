@@ -28,7 +28,8 @@ Dann `http://localhost:8123` öffnen.
 | Drill | auf dem Bild oder am Rutenstick unten Mitte: nach unten ziehen = Druck, seitlich = Seitendruck; DRILL (links oder rechts) halten = fester Druck | Maus ziehen oder Leertaste, A/D |
 | Rig-Baukasten | Rig-Anzeige unten neben dem Watstick antippen | R, Fliegen direkt mit F |
 | Anglersicht | Knopf „POV“ | V |
-| Tagebuch, Opas Seiten, Fangbuch | Knopf 📖 | T |
+| Tagebuch, Opas Seiten, Fangbuch, Album | Knopf 📖 | T |
+| Kamera | Knopf 📷, auslösen mit FOTO | linke Maustaste, Vergrößerung mit Z oder Mausrad |
 
 Drei Methoden: Euro-Nymphe mit Sighter, ab Staffel 2 Nymphe unter einem schwimmenden Indikator (sechs Typen mit eigener Tragkraft) und Trockenfliege auf steigende Fische.
 
@@ -616,6 +617,45 @@ Dazu endet ein Besuch jetzt nur noch *zwischen* zwei Tauchgängen – die Besuch
 **Am Modell** tragen drei Dinge die Erkennbarkeit: der **walzenförmige Körper**, der **dicke Schwanz**, der sich zur Spitze auf ein Viertel verjüngt, und dass im Wasser nur Kopf, ein Stück Rücken und die Schwanzspitze herausschauen – diese drei Punkte in einer Linie. Ein ganz sichtbarer Körper wäre ein Biber, ein spitzer Kopf ein Marder.
 
 **Wie oft er kommt**, steht in `otter` (sonst aus der Staffel): Staffel 4 → 0,45 (6 bis 16 min Pause), Staffel 2 und 3 → 0,32 (9 bis 22 min), Staffel 1 → 0,22 (13 bis 32 min). Auch diese Werte sind halbiert. Flacher als beim Kormoran, denn der Otter ist überall und das ganze Jahr da – er ist nur selten zu sehen, weil er in der Dämmerung und nachts jagt.
+
+## Die Kamera
+
+Das Gegenstück zur Flinte, und sie benutzt dieselbe Mechanik: Anschlag, eingefangener Zeiger, Vergrößerung, Bildmitte. Der Unterschied liegt darin, was verlangt wird. **Ein Schuss braucht nur die Richtung, ein Bild braucht das Tier groß und mittig** – also nah. Und nah ist genau das, was einen Kormoran auf 12 m und einen Otter auf 15 m vertreibt. Das beste Foto steht damit dicht an der Grenze, hinter der das Motiv verschwindet.
+
+Der Knopf **Kamera** steht im Leerlauf immer da, nicht nur wenn gerade ein Tier zu sehen ist: Man geht damit auch auf die Suche, und die Vergrößerung taugt dabei als Fernglas. Ausgelöst wird mit dem großen Knopf (FOTO), am Rechner mit der linken Maustaste. Heraus kommt man wie aus dem Anschlag: Knopf, Escape oder Rechtsklick.
+
+**Sechs Tiere** stehen im Album – Kormoran, Fischotter, Katze, Eichhörnchen, Singvogel, Greifvogel. Jedes zählt einmal, und zwar mit dem **besten** Bild, das man davon hat.
+
+### Wie ein Bild bewertet wird
+
+Zwei Größen, und beide sieht man im Sucher:
+
+- **Wie groß das Tier im Bild steht.** Gerechnet wird der Sehwinkel – Körperlänge geteilt durch Abstand – im Verhältnis zum Bildwinkel der Kamera. Ein Drittel der Bildhöhe gibt die volle Punktzahl; die Vergrößerung geht voll ein, weil sie den Bildwinkel verkleinert.
+- **Wie mittig es steht.** Gemessen in Vielfachen der halben Sucherbreite und -höhe, 1 ist genau der Rahmen. Außerhalb des Rahmens zählt das Tier nicht mehr.
+
+`Punkte = 100 × Größe × (0,6 + 0,4 × Mitte)`. Die Größe trägt das Bild, die Mitte ist nur ein Abzug darauf – bis zu 40 %. Addiert man beides stattdessen, bekommt ein mittiger Punkt am Horizont allein fürs Zielen schon ein Viertel der Punkte, und das ist kein Bild.
+
+**Gemessen**, jeweils genau mittig gehalten:
+
+| | 1× | 3× | 5× |
+|---|---|---|---|
+| Kormoran auf 13 m | 17 | 46 | **76** |
+| Kormoran auf 35 m | 6 | 17 | 28 |
+| Otter auf 16 m | 12 | 33 | 55 |
+| Eichhörnchen auf 5 m | 16 | 44 | 72 |
+| Greifvogel auf 25 m | 14 | 38 | 63 |
+
+Danebenhalten kostet: Kormoran auf 13 m bei fünffacher Vergrößerung – mittig 76, einen halben Meter daneben 65, einen Meter 54, anderthalb Meter 46. Senkrecht kostet es mehr als waagrecht, weil der Sucher breiter ist als hoch.
+
+### Punkte und Album
+
+XP gibt es nur für das, **was über dem bisher besten Bild liegt**: `(neue Punkte − alte Punkte) × Wert der Art`. So lohnt jedes bessere Bild, und hundert Aufnahmen desselben Tiers bringen trotzdem nichts. Die Werte: Singvogel 0,6 · Eichhörnchen 1,0 · Katze 1,2 · Kormoran 1,4 · Greifvogel 2,0 · Otter 2,4. Wer alle sechs mit 80 Punkten im Album hat, hat dafür knapp 700 XP bekommen – über das ganze Spiel verteilt etwa ein guter Fisch pro Art.
+
+Gespeichert wird **das Bild selbst**, 360 Bildpunkte breit als JPEG, rund 18 kB. Es steht im Tagebuch unter *Album*, mit Punktzahl, Revier und Datum; ein Tier, das man noch nie fotografiert hat, bleibt ein leeres Fach mit einem Hinweis, wo es zu finden ist.
+
+Das Bild muss im selben Arbeitsschritt genommen werden wie das Zeichnen: Ohne `preserveDrawingBuffer` gibt der Browser den Zeichenpuffer nach dem Bild wieder frei, und eine Aufnahme aus einem späteren Ereignis – einem Klick etwa – liefert nur noch Schwarz. Deshalb löst der Auslöser nicht selbst aus, sondern setzt eine Fahne, die die Hauptschleife unmittelbar nach `world.update()` abräumt.
+
+Geht das Speichern schief, liegt es fast immer am Platz, und den brauchen die Bilder, nicht der Spielstand. Dann werden die Bilder weggelassen und alles andere gerettet: Punkte, Fundort und Datum bleiben. Ein stumm fehlgeschlagenes Speichern wäre der schlimmere Fall – man merkt es erst beim nächsten Laden.
 
 ## Tiere am Fluss
 

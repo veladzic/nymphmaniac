@@ -237,8 +237,9 @@ label.slider { display: block; padding: 10px 0 6px; border-top: 1px solid var(--
 /* Im Anschlag bleibt die Spalte stehen - sonst verschwindet mit ihr der einzige Knopf,
    der wieder herausfuehrt, und der Modus ist eine Falle. Stein, Rutenwechsel und
    Rig-Anzeige haben dort nichts zu suchen, die Flinte schon. */
-#hud[data-mode=gun] #leftBtns .col { display: flex; }
+#hud[data-mode=gun] #leftBtns .col, #hud[data-mode=foto] #leftBtns .col { display: flex; }
 #hud[data-mode=gun] #rig, #hud[data-mode=gun] #btnStone, #hud[data-mode=gun] #btnSwap { display: none; }
+#hud[data-mode=foto] #rig, #hud[data-mode=foto] #btnStone, #hud[data-mode=foto] #btnSwap { display: none; }
 #btnZoom { font-variant-numeric: tabular-nums; }
 #btnZoom.on { background: rgba(230, 184, 74, .25); border-color: rgba(230, 184, 74, .6); }
 #hud.fighting #tip, #hud.fighting #revierInfo { display: none; }
@@ -432,3 +433,24 @@ label.slider { display: block; padding: 10px 0 6px; border-top: 1px solid var(--
 #korn b { position: absolute; left: 43px; top: 43px; width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 220, 120, .95); box-shadow: 0 0 4px rgba(0, 0, 0, .8); }
 #hud.gunmode #gauge, #hud.gunmode #read, #hud.gunmode #quest { display: none; }
 #btnGun.on { background: rgba(230, 184, 74, .25); border-color: rgba(230, 184, 74, .6); }
+
+/* Sucher der Kamera: ein Rahmen aus vier Ecken, kein Fadenkreuz. Fotografiert wird ein
+   Ausschnitt, nicht ein Punkt - und der Rahmen zeigt, was das Tier ausfuellen soll. */
+#sucher { position: fixed; left: 50%; top: 50%; width: min(66vw, 86vh); height: min(44vw, 57vh); transform: translate(-50%, -50%); display: none; pointer-events: none; z-index: 5; }
+#hud.fotomode #sucher { display: block; }
+#sucher i { position: absolute; width: 24px; height: 24px; border: 2px solid rgba(255, 255, 255, .82); box-shadow: 0 0 4px rgba(0, 0, 0, .6); }
+#sucher i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+#sucher i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+#sucher i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+#sucher i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+#sucher b { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: rgba(255, 255, 255, .7); box-shadow: 0 0 4px rgba(0, 0, 0, .8); }
+#fotoInfo { position: absolute; left: 0; right: 0; bottom: -28px; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); font-variant-numeric: tabular-nums; }
+#fotoInfo.gut { color: #ffe08a; }
+#hud.fotomode #gauge, #hud.fotomode #read, #hud.fotomode #quest { display: none; }
+#btnFoto.on { background: rgba(230, 184, 74, .25); border-color: rgba(230, 184, 74, .6); }
+
+/* Album: das eigene Bild ist die Karte. Ein leeres Fach bleibt leer - ein Platzhalter
+   mit Tiernamen waere die halbe Ueberraschung weg. */
+.card.foto img { display: block; width: 100%; border-radius: 8px; background: #0d0f0e; }
+.card.foto .leer { display: flex; align-items: center; justify-content: center; height: 92px; border-radius: 8px; background: rgba(255, 255, 255, .05); border: 1px dashed rgba(255, 255, 255, .18); font-size: 12.5px; opacity: .7; }
+.card.foto .row { margin-top: 8px; }

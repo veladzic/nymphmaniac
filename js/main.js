@@ -34,7 +34,19 @@ save.set = Object.assign({ help: true, vib: true, sound: true, vol: 0.8, assist:
 if (!save.set.gq || typeof save.set.gfx === 'boolean') { save.set.gq = save.set.gfx === false ? 'niedrig' : 'auto'; delete save.set.gfx; }
 save.rig = Object.assign({ mode: 'euro', ind: 'nz', depth: 1.0 }, save.rig);
 if (!save.sel.dry) save.sel.dry = 'adams';
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* privat */ } };
+// Geht das Schreiben schief, liegt es fast immer am Platz - und den brauchen die Bilder
+// im Album, nicht der Spielstand. Dann werden die Bilder weggelassen und alles andere
+// gerettet: Punkte, Fundort und Datum bleiben, nur die Aufnahme ist weg. Ein stumm
+// fehlgeschlagenes Speichern waere der schlimmere Fall, man merkt es erst beim Neuladen.
+const persist = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(save)); return; } catch (e) { /* voll oder privat */ }
+  try {
+    const o = Object.assign({}, save, { album: {} });
+    for (const k in save.album || {}) o.album[k] = Object.assign({}, save.album[k], { bild: '' });
+    localStorage.setItem(KEY, JSON.stringify(o));
+    save.album = o.album;
+  } catch (e) { /* privat */ }
+};
 const stats = id => save.stats[id] || (save.stats[id] = { n: 0, sp: {}, spMax: {}, maxLen: 0, matched: 0, pocket: 0, heavy: 0, fine: 0, big42: 0, old: 0 });
 const rigMode = () => save.rig.mode, isDry = () => save.rig.mode === 'dry', isEuro = () => save.rig.mode === 'euro';
 const flyKey = () => isDry() ? 'dry' : 'fly';
@@ -160,7 +172,7 @@ const S = {
   sndT: 0, stepD: 0.55, sx: LANE_X, sz: 0, aimU: null, aimP0: null, aimBase: 0, netT: 0,
   // was die Gegenseite zu sehen bekommt: die Rutenspitze, wie sie wirklich steht,
   // und im Wurf das Ende der fliegenden Schnur
-  wire: { x: 0, y: 0, z: 0 }, wired: 0, air: { x: 0, y: 0, z: 0, on: 0 }, zoom: 0,
+  wire: { x: 0, y: 0, z: 0 }, wired: 0, schnapp: 0, air: { x: 0, y: 0, z: 0, on: 0 }, zoom: 0,
 };
 function gaugeLabels() {
   const q = (s, v) => { const e = document.querySelector(s); if (e) e.textContent = v; };
@@ -498,7 +510,17 @@ function wildZiel() {
 }
 const kormDa = () => !!wildZiel();
 const feineMaus = () => { try { return matchMedia('(pointer: fine)').matches; } catch (e) { return false; } };
-const gunLock = () => S.mode === 'gun' && document.pointerLockElement === canvas;
+// Flinte und Kamera teilen sich denselben Anschlag: Sicht des Anglers, eingefangener
+// Zeiger, Zoom, steiler Blick nach oben. Nur was am Ende passiert, ist verschieden.
+const anschlag = () => S.mode === 'gun' || S.mode === 'foto';
+// requestPointerLock liefert in neueren Browsern ein Promise. Ein try/catch faengt
+// dessen Ablehnung nicht ab, und abgelehnt wird sie oefter, als man denkt - in einem
+// Rahmen, ohne Tastendruck davor, bei gesperrtem Zeiger. Hier ist sie harmlos: Dann
+// fuehrt man den Blick eben weiter mit gedrueckter Maustaste.
+function fangZeiger() {
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { /* egal */ }); } catch (e) { /* egal */ }
+}
+const gunLock = () => anschlag() && document.pointerLockElement === canvas;
 function toGun(on) {
   if (on && (S.mode !== 'idle' || !kormDa())) return;
   if (!on && S.mode !== 'gun') return;
@@ -513,7 +535,7 @@ function toGun(on) {
   // Am Rechner faengt der Anschlag den Mauszeiger ein: Die Maus fuehrt dann das Bild,
   // ohne dass man ziehen muss, und der linke Knopf ist der Abzug. Am Finger bleibt es
   // beim Ziehen - dort gibt es keinen Zeiger zum Einfangen.
-  if (on && feineMaus()) { try { canvas.requestPointerLock(); } catch (e) { /* egal */ } }
+  if (on && feineMaus()) { fangZeiger(); }
   if (!on && document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch (e) { /* egal */ } }
   if (on) { S.pitch = clamp(S.pitch, -0.12, 0.2); sfx.tick(); }
   restTip(); updateHUD(); updateTip(); updateGauges();
@@ -576,6 +598,128 @@ function shoot() {
     if (z && z.a.m.g.visible) { if (z.art === 'otter') f.scareOtter(); else f.scareKormoran(); toGun(false); }
   }
   persist(); updateHUD();
+}
+
+// ---------- Die Kamera ----------
+//
+// Das Gegenstueck zur Flinte, und sie benutzt dieselbe Mechanik: Anschlag, eingefangener
+// Zeiger, Zoom, Bildmitte. Der Unterschied liegt darin, was verlangt wird. Ein Schuss
+// braucht nur die Richtung; ein Bild braucht das Tier gross und mittig - also nah. Und
+// nah ist genau das, was einen Kormoran auf 12 m und einen Otter auf 15 m vertreibt.
+// Das beste Foto steht damit dicht an der Grenze, hinter der das Motiv verschwindet.
+//
+// Fotografiert wird, was ohnehin am Fluss lebt. L ist die Koerperlaenge in Metern (beim
+// Greifvogel die Spannweite, denn die sieht man); sie entscheidet zusammen mit Abstand
+// und Vergroesserung, wie gross das Tier im Bild steht. xp ist der Wert je Punkt: Ein
+// Singvogel sitzt im naechsten Baum, ein Otter liegt drei Sekunden am Ufer.
+const FOTO = [
+  { art: 'kormoran', name: 'Kormoran', L: 0.82, xp: 1.4, oben: 0.12, hol: f => f.korm, hint: 'Er kommt den Fluss herauf und fischt deine Strecke ab.' },
+  { art: 'otter', name: 'Fischotter', L: 0.72, xp: 2.4, oben: 0.06, hol: f => f.otter, hint: 'Er zieht die Uferkante entlang. Ganz zu sehen ist er nur, wenn er am Ufer frisst.' },
+  { art: 'katze', name: 'Katze', L: 0.62, xp: 1.2, oben: 0.16, hol: f => f.cat, hint: 'Sie kommt ans Wasser, trinkt und geht wieder.' },
+  { art: 'eichhoernchen', name: 'Eichhörnchen', L: 0.3, xp: 1.0, oben: 0.08, hol: f => f.sq, hint: 'Am Ufer unter den Bäumen, immer in Bewegung.' },
+  { art: 'singvogel', name: 'Singvogel', L: 0.26, xp: 0.6, oben: 0.05, hol: f => f.small, hint: 'Der Schwarm wechselt zwischen den Bäumen.' },
+  { art: 'greifvogel', name: 'Greifvogel', L: 1.3, xp: 2.0, oben: 0, hol: f => f.big, hint: 'Er kreist hoch über dem Tal. Ohne Vergrößerung wird das nichts.' },
+];
+// So gross soll das Tier im Bild stehen: ein Drittel der Bildhoehe gibt die volle
+// Punktzahl fuer die Groesse. Mehr ist an einem wilden Tier kaum zu schaffen - ein
+// Kormoran auf zwoelf Metern fuellt bei fuenffacher Vergroesserung etwa ein Viertel.
+const FOTO_FUELL = 0.33;
+// Der Sucher ist kein Zierrat, er ist das Mass: Gemessen wird der Abstand von der
+// Bildmitte in Vielfachen seiner eigenen Haelfte, 1 ist genau sein Rand. Sonst sagt der
+// Rahmen etwas anderes als die Wertung - er ist breiter als hoch, der Abstand aber war
+// rund gerechnet, und ein Tier am linken Rahmenrand bekam null fuer die Mitte, obwohl
+// es sichtbar im Bild stand. Gelesen wird der Rahmen nur, wenn sich die Bildgroesse
+// geaendert hat; waehrend des Spiels steht er fest.
+let _such = { w: 0, h: 0, fx: 0.64, fy: 0.57 };
+function suchFeld() {
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  if (_such.w !== cw || _such.h !== ch) {
+    const r = $('sucher').getBoundingClientRect();
+    if (r.width > 0) _such = { w: cw, h: ch, fx: r.width / cw, fy: r.height / ch };
+  }
+  return _such;
+}
+function fotoMotiv() {
+  const f = world.fauna;
+  if (!f || !world.camera) return null;
+  const cam = world.camera;
+  cam.updateMatrixWorld(true);
+  const fov = cam.fov * Math.PI / 180;
+  let best = null;
+  for (const a of FOTO) {
+    const t = a.hol(f);
+    if (!t) continue;
+    for (const q of (Array.isArray(t) ? t : [t])) {
+      const g = q.m && q.m.g;
+      if (!g || !g.visible) continue;
+      const p = _gv.set(g.position.x, g.position.y + a.oben, g.position.z).project(cam);
+      if (p.z >= 1) continue;                               // hinter der Kamera
+      const sf = suchFeld();
+      const ab = Math.hypot(p.x / sf.fx, p.y / sf.fy);      // 1 ist der Rand des Suchers
+      if (ab > 1.15) continue;                              // ausserhalb des Suchers
+      const d = Math.max(1, Math.hypot(g.position.x - S.px, g.position.z - S.pz, g.position.y - groundY() - 1.4));
+      const gross = clamp((a.L / d) / fov / FOTO_FUELL, 0, 1);
+      const mitte = clamp(1 - ab, 0, 1);
+      // Die Groesse traegt das Bild, die Bildmitte ist nur ein Abzug darauf: Addiert
+      // man beides, bekommt ein mittiger Punkt am Horizont allein fuers Zielen schon
+      // ein Viertel der Punkte, und das ist kein Bild. So kostet schlechtes Halten bis
+      // zu 40 Prozent, aber zu weit weg bleibt zu weit weg.
+      const pkt = Math.round(100 * gross * (0.6 + 0.4 * mitte));
+      if (pkt < 4) continue;
+      if (!best || pkt > best.pkt) best = { a, pkt, d };
+    }
+  }
+  return best;
+}
+function toFoto(on) {
+  if (on && S.mode !== 'idle') return;
+  if (!on && S.mode !== 'foto') return;
+  if (on) { S.povVor = save.set.pov; world.setPov(true); }
+  else world.setPov(!!S.povVor);
+  S.mode = on ? 'foto' : 'idle';
+  S.aim = null; S.aimU = null;
+  S.zoom = 0; world.setZoom(1); zoomLabel();
+  if (on && feineMaus()) { fangZeiger(); }
+  if (!on && document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch (e) { /* egal */ } }
+  if (on) { S.pitch = clamp(S.pitch, -0.12, 0.2); sfx.tick(); }
+  S.schnapp = 0;
+  restTip(); updateHUD(); updateTip(); updateGauges();
+}
+// Ausloesen heisst hier nur: eine Fahne setzen. Das Bild wird erst unmittelbar nach dem
+// naechsten Zeichnen genommen - siehe world.schnappschuss.
+function fotoAusloesen() {
+  if (S.mode !== 'foto' || S.schnapp) return;
+  sfx.foto(); vibrate([18]);
+  S.schnapp = 1;
+}
+function fotoFertig() {
+  S.schnapp = 0;
+  const m = fotoMotiv();
+  if (!m) { toast(T('Kein Motiv im Bild.'), 2600); return; }
+  const bild = world.schnappschuss(360);
+  const zoomVor = ZOOMS[S.zoom];
+  save.album = save.album || {};
+  const alt = save.album[m.a.art], vor = alt ? alt.pkt : 0;
+  if (m.pkt <= vor) {
+    toast(T('{0} mit {1} Punkten. Dein bestes Bild hat {2}.', T(m.a.name), m.pkt, vor), 3600);
+    return;
+  }
+  // Punkte gibt es nur fuer das, was ueber dem bisher besten Bild liegt. So lohnt jedes
+  // bessere Bild, und hundert Aufnahmen desselben Tiers bringen trotzdem nichts.
+  const xp = Math.max(1, Math.round((m.pkt - vor) * m.a.xp));
+  save.album[m.a.art] = { pkt: m.pkt, bild, rev: REVIERE[save.revier].id, d: Date.now() };
+  const ups = addXP(xp);
+  persist();
+  sfx.chime();
+  toFoto(false);
+  let h = `<div class="cs-head"><div class="kicker">${alt ? T('Besser als dein letztes Bild') : T('Neu im Album!')}</div>
+    <h2>${T(m.a.name)}</h2><div class="big">${m.pkt} <span>- ${T('Punkte')}</span></div></div>
+    <div class="card foto"><img src="${bild}" alt="${T(m.a.name)}"><div class="small">${T('{0} m entfernt, {1}-fach, {2}', fmt(m.d, 1), zoomVor, REVIERE[save.revier].name)}</div></div>
+    <div class="xpl"><div><span>${alt ? T('{0} Punkte besser als vorher', m.pkt - vor) : T('Erstes Bild dieser Art')}</span><b>+${xp}</b></div><div class="sum"><span>${T('Gesamt')}</span><b>+${xp} XP</b></div></div>`;
+  for (const l of ups) h += `<div class="lvl">${T('Stufe {0}!', l)}${unlocksAt(l).length ? ' ' + T('Neu:') + ' ' + unlocksAt(l).join(', ') : ''}</div>`;
+  h += xpBarHtml();
+  h += `<button class="primary" data-act="close">${T('Schließen')}</button>`;
+  openModal(h, { cls: 'sheet' });
 }
 
 function flyMatch(fly, f) {
@@ -1226,8 +1370,9 @@ function showPage(key, fresh) {
   openModal(h);
 }
 function showJournal(tab = 'rev') {
-  let h = `<h2>${T('Tagebuch')}</h2><div class="tabs"><button data-act="jtab" data-t="rev" class="${tab === 'rev' ? 'on' : ''}">${T('Reviere & Aufgaben')}</button><button data-act="jtab" data-t="pages" class="${tab === 'pages' ? 'on' : ''}">${T('Opas Seiten')}</button><button data-act="jtab" data-t="log" class="${tab === 'log' ? 'on' : ''}">${T('Fangbuch')}</button></div>`;
+  let h = `<h2>${T('Tagebuch')}</h2><div class="tabs"><button data-act="jtab" data-t="rev" class="${tab === 'rev' ? 'on' : ''}">${T('Reviere & Aufgaben')}</button><button data-act="jtab" data-t="pages" class="${tab === 'pages' ? 'on' : ''}">${T('Opas Seiten')}</button><button data-act="jtab" data-t="log" class="${tab === 'log' ? 'on' : ''}">${T('Fangbuch')}</button><button data-act="jtab" data-t="album" class="${tab === 'album' ? 'on' : ''}">${T('Album')}</button></div>`;
   if (tab === 'log') return showLog(h);
+  if (tab === 'album') return showAlbum(h);
   if (tab === 'rev') {
     REVIERE.forEach((rv, i) => {
       const locked = i >= save.unlocked, here = i === save.revier;
@@ -1374,6 +1519,22 @@ function showLog(head) {
   }
   openModal(h);
   $('modalBody').querySelectorAll('canvas[data-sp]').forEach(c => drawFish(c, c.dataset.sp, { silhouette: !!c.dataset.sil }));
+}
+// Das Album: je Tierart das beste eigene Bild. Gespeichert wird das Bild selbst, klein
+// und als JPEG - ein Platzhalter mit Namen waere die halbe Ueberraschung weg, und ein
+// Tier, das man nie gesehen hat, soll ein leeres Fach bleiben.
+function showAlbum(head) {
+  const al = save.album || {};
+  const n = FOTO.filter(a => al[a.art]).length;
+  const dat = t => { try { return new Date(t).toLocaleDateString(); } catch (e) { return ''; } };
+  let h = (head || `<h2>${T('Album')}</h2>`) + `<div class="small">${T('Gesamt:')} <b>${n}</b> ${T('von {0} Tieren fotografiert', FOTO.length)}</div>`;
+  for (const a of FOTO) {
+    const e = al[a.art], rv = e && REVIERE.find(r => r.id === e.rev);
+    h += `<div class="card foto">${e && e.bild ? `<img src="${e.bild}" alt="${T(a.name)}">` : `<div class="leer">${T(e ? 'Bild nicht mehr gespeichert' : 'noch nicht fotografiert')}</div>`}
+      <div class="row"><div><b>${e ? T(a.name) : '???'}</b><div class="small">${e ? (rv ? rv.name + ' · ' : '') + dat(e.d) : T(a.hint)}</div></div>
+      ${e ? `<div class="rec">${e.pkt}<div class="small">${T('Punkte')}</div></div>` : ''}</div></div>`;
+  }
+  openModal(h);
 }
 const GQ = [['auto', 'Automatisch'], ['hoch', 'Hoch'], ['mittel', 'Mittel'], ['niedrig', 'Niedrig']];
 const gqHint = () => ({
@@ -1567,6 +1728,7 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) joy.addEv
 $('btnStone').addEventListener('click', () => lowOk() && kickSample());
 $('btnSwap').addEventListener('click', () => lowOk() && swapRig());
 $('btnGun').addEventListener('click', () => { sfx.start(); toGun(S.mode !== 'gun'); });
+$('btnFoto').addEventListener('click', () => { sfx.start(); toFoto(S.mode !== 'foto'); });
 // Die Beschriftung sofort setzen, nicht erst im naechsten Bild: Ein Knopf, der auf den
 // Druck nicht antwortet, fuehlt sich kaputt an.
 function zoomLabel() {
@@ -1575,16 +1737,16 @@ function zoomLabel() {
   zb.classList.toggle('on', S.zoom > 0);
 }
 function setZoomStufe(i) {
-  if (S.mode !== 'gun') return;
+  if (!anschlag()) return;
   const n = clamp(i, 0, ZOOMS.length - 1);
   if (n === S.zoom) return;
   S.zoom = n; world.setZoom(ZOOMS[S.zoom]); zoomLabel(); sfx.tick();
 }
-$('btnZoom').addEventListener('click', () => { if (S.mode === 'gun') { S.zoom = (S.zoom + 1) % ZOOMS.length; world.setZoom(ZOOMS[S.zoom]); zoomLabel(); sfx.tick(); } });
+$('btnZoom').addEventListener('click', () => { if (anschlag()) { S.zoom = (S.zoom + 1) % ZOOMS.length; world.setZoom(ZOOMS[S.zoom]); zoomLabel(); sfx.tick(); } });
 // Solange die Maus eingefangen ist, laesst sich kein Knopf mehr anklicken - es gibt ja
 // keinen Zeiger mehr. Darum geht der Zoom auch ueber das Rad und ueber Z.
 addEventListener('wheel', e => {
-  if (S.mode !== 'gun') return;
+  if (!anschlag()) return;
   e.preventDefault();
   setZoomStufe(S.zoom + (e.deltaY < 0 ? 1 : -1));
 }, { passive: false });
@@ -1600,16 +1762,18 @@ document.addEventListener('mousemove', e => {
   S.yaw -= e.movementX * k;
   S.pitch = clamp(S.pitch - e.movementY * k * 0.85, -0.75, 0.55);
 });
-document.addEventListener('mousedown', e => { if (gunLock() && e.button === 0) { e.preventDefault(); shoot(); } });
+document.addEventListener('mousedown', e => { if (gunLock() && e.button === 0) { e.preventDefault(); if (S.mode === 'foto') fotoAusloesen(); else shoot(); } });
 // Der Browser gibt den Zeiger bei Escape von selbst frei - dann ist auch der Anschlag
 // vorbei, sonst stuende man plotzlich mit Korn da und koennte sich nicht mehr umsehen.
 document.addEventListener('pointerlockchange', () => {
-  if (S.mode === 'gun' && document.pointerLockElement !== canvas) toGun(false);
+  if (document.pointerLockElement === canvas) return;
+  if (S.mode === 'gun') toGun(false);
+  else if (S.mode === 'foto') toFoto(false);
 });
 $('btnRestart').addEventListener('click', () => { if (S.mode !== 'idle' || Load.on) return; S.yaw = 0; S.pitch = 0; travel(save.revier, () => { enterRevier(save.revier); toast(T('Zurück am Einstieg. Die Fische stehen neu.'), 2600); }); });
 
 // Anhieb / Drill
-function pressDown() { sfx.start(); if (S.mode === 'fight') S.hold = true; else if (S.mode === 'drift') strike(); else if (S.mode === 'gun') shoot(); }
+function pressDown() { sfx.start(); if (S.mode === 'fight') S.hold = true; else if (S.mode === 'drift') strike(); else if (S.mode === 'gun') shoot(); else if (S.mode === 'foto') fotoAusloesen(); }
 function pressUp() { S.hold = false; }
 const sb = $('strike');
 sb.addEventListener('pointerdown', e => { e.preventDefault(); try { sb.setPointerCapture(e.pointerId); } catch (err) { /* */ } sb.classList.add('down'); pressDown(); });
@@ -1629,7 +1793,7 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rp.addEve
 const ptr = { id: null, x: 0, y: 0, ax: 0, ay: 0, hist: [], look: false };
 // Umschauen: Ziehen, das nicht auf befischbarem Wasser beginnt (Himmel, Ufer, weit weg), oder Rechtsklick-Ziehen
 function isLookStart(e) {
-  if (S.mode === 'gun') return true;                       // im Anschlag dreht jeder Zug den Blick
+  if (anschlag()) return true;                             // im Anschlag dreht jeder Zug den Blick
   if (S.mode !== 'idle' && S.mode !== 'landed') return false;
   if (e.button === 2) return true;
   const pt = world.screenToWater(e.clientX, e.clientY);
@@ -1668,7 +1832,7 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y; ptr.x = e.clientX; ptr.y = e.clientY;
   if (ptr.look) {
     const k = 3.2 / Math.min(window.innerWidth, 900), sg = e.pointerType === 'mouse' ? -1 : 1;   // Finger schiebt die Szene, Maus dreht den Blick
-    S.yaw += dx * k * sg; S.pitch = clamp(S.pitch + dy * k * 0.7 * sg, S.mode === 'gun' ? -0.75 : -0.12, 0.55);   // im Anschlag auch steil nach oben
+    S.yaw += dx * k * sg; S.pitch = clamp(S.pitch + dy * k * 0.7 * sg, anschlag() ? -0.75 : -0.12, 0.55);   // im Anschlag auch steil nach oben
   }
   else if (S.mode === 'idle') {
     if (S.wade) return;
@@ -1708,19 +1872,20 @@ const ptrEnd = e => {
 };
 canvas.addEventListener('pointerup', ptrEnd);
 canvas.addEventListener('pointercancel', ptrEnd);
-canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (S.mode === 'drift') strike(); else if (S.mode === 'gun') toGun(false); });
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (S.mode === 'drift') strike(); else if (S.mode === 'gun') toGun(false); else if (S.mode === 'foto') toFoto(false); });
 window.addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'Escape' && modalOpen() && modalOpts && !modalOpts.lock) return closeModal();
   // Aus dem Anschlag kommt man mit Escape heraus. Der Knopf links unten tut dasselbe,
   // aber ein Modus ohne offensichtlichen Rueckweg ist eine Falle - gefragt wurde danach.
   if (e.code === 'Escape' && S.mode === 'gun') return toGun(false);
+  if (e.code === 'Escape' && S.mode === 'foto') return toFoto(false);
   if (modalOpen() || S.mode === 'title') return;
   if (e.code === 'Space') { e.preventDefault(); pressDown(); }
   else if (KEYMAP[e.code]) { const k = KEYMAP[e.code]; K[k] = 1; if (S.mode === 'fight') { if (k === 'left') S.rodX = -1.6; if (k === 'right') S.rodX = 1.6; } }
   else if (e.code === 'KeyF') canMenu() && showBox();
   else if (e.code === 'KeyR') canMenu() && showRig();
-  else if (e.code === 'KeyZ' && S.mode === 'gun') { S.zoom = (S.zoom + 1) % ZOOMS.length; world.setZoom(ZOOMS[S.zoom]); zoomLabel(); sfx.tick(); }
+  else if (e.code === 'KeyZ' && anschlag()) { S.zoom = (S.zoom + 1) % ZOOMS.length; world.setZoom(ZOOMS[S.zoom]); zoomLabel(); sfx.tick(); }
   else if (e.code === 'KeyV') togglePov();
   else if (e.code === 'KeyT') canMenu() && showJournal();
 });
@@ -1812,18 +1977,37 @@ function updateGauges() {
     const sm = gn.querySelector('small'); if (sm.textContent !== lb) sm.textContent = lb;
     if (gn.firstChild.nodeValue !== zc) gn.firstChild.nodeValue = zc;
     gn.classList.toggle('on', im);
-    $('btnZoom').classList.toggle('hidden', !im);
+    $('btnZoom').classList.toggle('hidden', !anschlag());
     zoomLabel();
     $('hud').classList.toggle('gunmode', S.mode === 'gun');
     if (S.mode === 'gun' && !kormDa()) toGun(false);          // Vogel weg, Flinte weg
+  }
+  // Die Kamera steht immer bereit, nicht nur wenn gerade ein Tier da ist: Man geht damit
+  // auch auf die Suche, und die Vergroesserung taugt dabei als Fernglas.
+  { const fb = $('btnFoto'), im = S.mode === 'foto';
+    fb.classList.toggle('hidden', !((S.mode === 'idle' || im) && !modalOpen()));
+    const lb = T(im ? 'Zurück' : 'Kamera'), zc = im ? '↩' : '📷';
+    const sm = fb.querySelector('small'); if (sm.textContent !== lb) sm.textContent = lb;
+    if (fb.firstChild.nodeValue !== zc) fb.firstChild.nodeValue = zc;
+    fb.classList.toggle('on', im);
+    $('hud').classList.toggle('fotomode', im);
+    // Unter dem Sucher steht, was gerade darin steht und was es waere. Ohne diese Zahl
+    // raet man, warum ein Bild 30 Punkte bekommt und das naechste 70.
+    if (im) {
+      zoomLabel();
+      const m = fotoMotiv(), el = $('fotoInfo');
+      const txt = m ? T(m.a.name) + ' · ' + m.pkt : T('kein Motiv');
+      if (el.textContent !== txt) el.textContent = txt;
+      el.classList.toggle('gut', !!m && m.pkt >= 60);
+    }
   }
   const euroG = isEuro();
   $('read').classList.toggle('off', !drift);
   $('gauge').classList.toggle('off', !drift);
   $('depthG').style.visibility = isDry() ? 'hidden' : '';          // an der Oberflaeche gibt es keine Tiefe zu lesen
   $('gauge').classList.toggle('driftmode', !euroG);
-  $('strike').classList.toggle('off', !drift && S.mode !== 'fight' && S.mode !== 'gun');
-  { const lab = T(S.mode === 'fight' ? 'DRILL' : S.mode === 'gun' ? 'SCHUSS' : 'ANHIEB');
+  $('strike').classList.toggle('off', !drift && S.mode !== 'fight' && S.mode !== 'gun' && S.mode !== 'foto');
+  { const lab = T(S.mode === 'fight' ? 'DRILL' : S.mode === 'gun' ? 'SCHUSS' : S.mode === 'foto' ? 'FOTO' : 'ANHIEB');
     if ($('strike').textContent !== lab) $('strike').textContent = lab; }
   // Euro: lose - Kontakt - Zug. Indikator und Trockenfliege: wie natuerlich die Fliege treibt; lose Schnur ist dort richtig, nur Zug schadet
   $('gMark').style.left = (euroG ? 50 + (drift ? S.g : 0) * 46 : 6 + (drift ? clamp(S.g, 0, 1) : 0) * 88) + '%';
@@ -2031,6 +2215,9 @@ function frame(now) {
   S.sx = S.px; S.sz = S.pz;
   world.lift = S.mode === 'drift' || S.mode === 'cast' ? 1 : S.mode === 'fight' ? 0.7 : 0;
   world.update(dt, S.t, S.px, S.pz, groundY(), focus);
+  // Jetzt steht das Bild im Zeichenpuffer - und nur jetzt. Eine Zeile spaeter, in einem
+  // anderen Ereignis, gaebe der Browser ohne preserveDrawingBuffer nur noch Schwarz her.
+  if (S.schnapp) fotoFertig();
   if (S.mode !== 'title') { drawLupe(); updateGauges(); }
   loadTick();
 }
@@ -2075,12 +2262,12 @@ function applyLang() {
   set('#fightUI .lab', 'Schnurspannung', 0); set('#fightUI .lab', 'Kraft des Fisches', 1);
   set('#btnRestart', '↺ Strecke von vorn beginnen'); set('#joy small', 'waten'); set('#btnStone small', 'Stein');
   set('#btnSwap small', 'Rute'); set('#btnMulti', 'Zu zweit fischen');
-  set('#strike', S.mode === 'fight' ? 'DRILL' : S.mode === 'gun' ? 'SCHUSS' : 'ANHIEB');
+  set('#strike', S.mode === 'fight' ? 'DRILL' : S.mode === 'gun' ? 'SCHUSS' : S.mode === 'foto' ? 'FOTO' : 'ANHIEB');
   // Die Beschriftungen fuer Vorlesewerkzeuge stehen fest im HTML und blieben deutsch,
   // egal welche Sprache eingestellt war
   const aria = (sel, de) => { const el = document.querySelector(sel); if (el) el.setAttribute('aria-label', T(de)); };
   aria('#btnJournal', 'Tagebuch'); aria('#btnPov', 'Sicht des Anglers'); aria('#btnSet', 'Einstellungen');
-  aria('#joy', 'Waten'); aria('#btnStone', 'Stein umdrehen'); aria('#btnSwap', 'Rute wechseln'); aria('#btnGun', 'Flinte'); aria('#btnZoom', 'Vergrößerung');
+  aria('#joy', 'Waten'); aria('#btnStone', 'Stein umdrehen'); aria('#btnSwap', 'Rute wechseln'); aria('#btnGun', 'Flinte'); aria('#btnFoto', 'Kamera'); aria('#btnZoom', 'Vergrößerung');
   set('#btnZoom small', 'Zoom');
   aria('#modalClose', 'Schließen');
   document.title = 'Nymphmaniac – ' + T('Das Erbe der Smaragda');
@@ -2126,4 +2313,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
