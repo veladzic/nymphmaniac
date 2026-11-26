@@ -233,6 +233,9 @@ label.slider { display: block; padding: 10px 0 6px; border-top: 1px solid var(--
 #strike, #strikeL { width: var(--cb); height: var(--cb); font-size: clamp(13px, 3.9vw, 16px); }
 #rodPad { width: calc(var(--cb) - 6px); height: calc(var(--cb) - 6px); margin-left: calc(var(--cb) / -2 + 3px); bottom: calc(19px + var(--sab)); }
 #hud:not([data-mode=idle]) #menuBtns button:not(#btnPov) { display: none; }
+/* Der Kameraknopf bleibt auch im Anschlag stehen - sonst verschwindet mit ihm der
+   Rueckweg, und der Modus ist eine Falle. Versteckt bleibt versteckt. */
+#hud[data-mode=foto] #menuBtns #btnFoto:not(.hidden) { display: block; }
 #hud:not([data-mode=idle]) #leftBtns .col { display: none; }
 /* Im Anschlag bleibt die Spalte stehen - sonst verschwindet mit ihr der einzige Knopf,
    der wieder herausfuehrt, und der Modus ist eine Falle. Stein, Rutenwechsel und
@@ -447,7 +450,7 @@ label.slider { display: block; padding: 10px 0 6px; border-top: 1px solid var(--
 #fotoInfo { position: absolute; left: 0; right: 0; bottom: -28px; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); font-variant-numeric: tabular-nums; }
 #fotoInfo.gut { color: #ffe08a; }
 #hud.fotomode #gauge, #hud.fotomode #read, #hud.fotomode #quest { display: none; }
-#btnFoto.on { background: rgba(230, 184, 74, .25); border-color: rgba(230, 184, 74, .6); }
+#menuBtns #btnFoto.on { background: #e6b84a; color: #1a1a10; border-color: #e6b84a; }
 
 /* Album: das eigene Bild ist die Karte. Ein leeres Fach bleibt leer - ein Platzhalter
    mit Tiernamen waere die halbe Ueberraschung weg. */

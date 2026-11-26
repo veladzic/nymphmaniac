@@ -1986,8 +1986,10 @@ function updateGauges() {
   // auch auf die Suche, und die Vergroesserung taugt dabei als Fernglas.
   { const fb = $('btnFoto'), im = S.mode === 'foto';
     fb.classList.toggle('hidden', !((S.mode === 'idle' || im) && !modalOpen()));
-    const lb = T(im ? 'Zurück' : 'Kamera'), zc = im ? '↩' : '📷';
-    const sm = fb.querySelector('small'); if (sm.textContent !== lb) sm.textContent = lb;
+    // Oben rechts bei den anderen Modusknoepfen und nur das Symbol: Unten links stand er
+    // am Handy im Weg, zwischen Watstick und Rutenknopf, wo der Daumen ohnehin arbeitet.
+    const zc = im ? '↩' : '📷';
+    fb.setAttribute('aria-label', T(im ? 'Zurück' : 'Kamera'));
     if (fb.firstChild.nodeValue !== zc) fb.firstChild.nodeValue = zc;
     fb.classList.toggle('on', im);
     $('hud').classList.toggle('fotomode', im);

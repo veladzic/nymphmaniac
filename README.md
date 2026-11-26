@@ -29,7 +29,7 @@ Dann `http://localhost:8123` öffnen.
 | Rig-Baukasten | Rig-Anzeige unten neben dem Watstick antippen | R, Fliegen direkt mit F |
 | Anglersicht | Knopf „POV“ | V |
 | Tagebuch, Opas Seiten, Fangbuch, Album | Knopf 📖 | T |
-| Kamera | Knopf 📷, auslösen mit FOTO | linke Maustaste, Vergrößerung mit Z oder Mausrad |
+| Kamera | Knopf 📷 oben rechts, auslösen mit FOTO | linke Maustaste, Vergrößerung mit Z oder Mausrad |
 
 Drei Methoden: Euro-Nymphe mit Sighter, ab Staffel 2 Nymphe unter einem schwimmenden Indikator (sechs Typen mit eigener Tragkraft) und Trockenfliege auf steigende Fische.
 
@@ -622,7 +622,7 @@ Dazu endet ein Besuch jetzt nur noch *zwischen* zwei Tauchgängen – die Besuch
 
 Das Gegenstück zur Flinte, und sie benutzt dieselbe Mechanik: Anschlag, eingefangener Zeiger, Vergrößerung, Bildmitte. Der Unterschied liegt darin, was verlangt wird. **Ein Schuss braucht nur die Richtung, ein Bild braucht das Tier groß und mittig** – also nah. Und nah ist genau das, was einen Kormoran auf 12 m und einen Otter auf 15 m vertreibt. Das beste Foto steht damit dicht an der Grenze, hinter der das Motiv verschwindet.
 
-Der Knopf **Kamera** steht im Leerlauf immer da, nicht nur wenn gerade ein Tier zu sehen ist: Man geht damit auch auf die Suche, und die Vergrößerung taugt dabei als Fernglas. Ausgelöst wird mit dem großen Knopf (FOTO), am Rechner mit der linken Maustaste. Heraus kommt man wie aus dem Anschlag: Knopf, Escape oder Rechtsklick.
+Der Knopf **📷** steht oben rechts bei den anderen Modusknöpfen – unten links stand er am Handy im Weg, zwischen Watstick und Rutenknopf, wo der Daumen ohnehin arbeitet. Er steht im Leerlauf immer da, nicht nur wenn gerade ein Tier zu sehen ist: Man geht damit auch auf die Suche, und die Vergrößerung taugt dabei als Fernglas. Ausgelöst wird mit dem großen Knopf (FOTO), am Rechner mit der linken Maustaste. Heraus kommt man wie aus dem Anschlag: Knopf, Escape oder Rechtsklick.
 
 **Sechs Tiere** stehen im Album – Kormoran, Fischotter, Katze, Eichhörnchen, Singvogel, Greifvogel. Jedes zählt einmal, und zwar mit dem **besten** Bild, das man davon hat.
 
