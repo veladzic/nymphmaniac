@@ -454,7 +454,7 @@ Stärke des Fischs = Kampfwert der Art × (Länge / 40 cm)^1,1.
 
 XP je Fisch = Länge in cm × Artwert (Bachforelle und Regenbogen 1,0 · Saibling 1,2 · Äsche 1,3 · Barbe 1,4 · Seeforelle 1,6 · Marmorata 2,0 · Huchen 2,4). Dazu kommen, jeweils einzeln addiert: ohne Bisshilfe +25 % des Grundwerts, ohne Führungshilfe +15 %, ohne Wurfhilfe +5 XP, ohne „Klare Sicht“ +30 XP, je erfüllter Aufgabe 60 XP × Staffelnummer, der Alte +300 XP. Das Fangbild schlüsselt die Punkte auf; Stand und Bedarf stehen im HUD („Stufe 4 · 345 / 400 XP“) und in den Einstellungen unter „Punkte & Stufen“.
 
-Es gibt 30 Stufen. Bis zur nächsten Stufe braucht man `160 + 60 × Stufe` XP, höchstens 640 (ab Stufe 8 gleichbleibend). Mit dem Durchspiel-Bot (`tools/playthrough.js`, 50 Läufe) gemessen: Staffel 1 endet etwa mit Stufe 10, Staffel 2 mit 15, Staffel 3 mit 22, Staffel 4 mit 30.
+Es gibt 30 Stufen. Bis zur nächsten Stufe braucht man `160 + 60 × Stufe` XP, höchstens 640 (ab Stufe 8 gleichbleibend). Mit dem Durchspiel-Bot (`tools/playthrough.js`, 50 Läufe) gemessen: Staffel 1 endet etwa mit Stufe 10, Staffel 2 mit 15, Staffel 3 mit 22, Staffel 4 mit 30. **Nach den halbierten Raubtieren, dem Album und dem Wind noch einmal nachgerechnet** – dieselbe Kurve, 50 von 50 Läufen spielen alles durch, 89 Fische im Median, 57 Aufgaben, keine fehlende Seite, keine Warnung. Was der Bot dabei nicht sieht: Er setzt den Fisch direkt in den Kescher, wirft also nie – die Ungenauigkeit durch Wind und die XP aus dem Album stecken in diesen Zahlen nicht.
 
 ### Freischaltung
 
