@@ -229,6 +229,45 @@ Das Können liegt damit nicht im Zielen, sondern im **Waten**: Wer sich auf bequ
 
 Die Einstellung **Wurfhilfe** stellt das alte Verhalten wieder her – die Fliege landet dann genau im Ring. Sie ist ab Werk aus.
 
+### Der Wind
+
+Die dritte Bedingung neben Wasser und Licht – und die einzige, die den **Wurf** selbst anfasst. Er wird bei jedem Besuch neu gewürfelt, steht in der Kopfzeile neben Klarheit und Licht und überlebt das Neuladen wie alles andere.
+
+Vier Stufen: windstill, leichter Wind, mäßiger Wind, böig. Dazu eine Richtung, aus der es weht – gleichverteilt, also mal längs, mal quer zum Fluss.
+
+**Er tut drei Dinge, und alle drei hängen an der Rute.** Eine Trockenfliege ist ein Stück Feder an einer dicken Flugschnur, eine Euro-Nymphe ein Bleiklumpen an einem Faden: Trockenfliege zählt voll, Indikator 0,7, Euro-Nymphe 0,35.
+
+| | was passiert | gemessen bei böig, 8 m |
+|---|---|---|
+| **Weite** | gegen den Wind fällt die Schnur zusammen, mit ihm trägt sie | Trockenfliege 76 % dagegen, 120 % damit · Euro 92 % / 108 % |
+| **Versatz** | Querwind drückt die Fliege zur Seite | Trockenfliege 0,68 m · Indikator 0,48 m · Euro 0,24 m |
+| **Zielring** | Böen gehen auf die Streuung, nicht auf die Weite | 0,13 m → 0,29 m |
+
+Gerechnet wird nur der **Seitenanteil** als Versatz; der Längsanteil steckt schon in der Weite. Zweimal dasselbe zu rechnen macht den Wind nicht ehrlicher, nur unberechenbar.
+
+Mit **Wurfhilfe** hält der Angler von selbst in den Wind – sie nimmt einem ja auch das Abschätzen der Weite ab. Ohne sie muss man es selbst tun: ein Stück gegen den Wind halten und wissen, dass man gegen ihn nicht so weit kommt.
+
+**Was der Wind zurückgibt.** Auf gekräuseltem Wasser fällt ein harter Wurf weniger auf: Die Schwelle, ab der es als Klatscher zählt, steigt von 0,45 auf 0,65, und das Misstrauen der Fische in der Nähe fällt um 35 %. Dafür schlüpft weniger – was aufsteigt, wird vom Wasser gerissen, bevor es fliegt: bei böigem Wind nur noch ein Viertel der Schlupfwahrscheinlichkeit.
+
+**Wie windig ein Revier ist**, steht nicht in den Daten, es ergibt sich: Wald und Klamm geben Schutz (`trees`, `cliff`), Herbst und Winter wehen stärker. Gemessen über je 2000 Besuche:
+
+| Revier | windstill | leicht | mäßig | böig |
+|---|---|---|---|---|
+| Die Klamm | 46 % | 47 % | 8 % | 0 % |
+| Der Mühlbach | 43 % | 43 % | 12 % | 2 % |
+| Die Wiesenstrecke | 28 % | 38 % | 26 % | 9 % |
+| Das alte Wehr | 22 % | 37 % | 29 % | 13 % |
+| Der Winterzug | 18 % | 33 % | 33 % | 16 % |
+
+**Oben links steht eine Windrose**, 15 Bildpunkte gross, in der Zustandszeile neben Klarheit und Licht. Der Pfeil zeigt, **wohin es weht – im Bild, nicht auf der Karte**: Er dreht sich mit dem Blick mit, also zeigt er genau in die Richtung, in die der Wind deine Fliege treibt. Gerechnet wird er in Kamerakoordinaten (dort ist −z vorn und +x rechts); über Winkel im Weltsystem käme dasselbe heraus, nur mit zwei Vorzeichen, die man jedes Mal neu nachschlagen muss. Bei Windstille steht sie gar nicht da.
+
+**Sehen kann man ihn auch.** Alles hängt am selben Uniform (`uWind`: Richtung mal Stärke, dazu die Stärke allein), damit Gras, Wasser und Insekten nicht auseinanderlaufen:
+
+- Die **Baumkronen** legen sich als Block in den Wind und schwingen in der Böe nach, der Stamm bleibt stehen. Ohne sie liest sich die Szene als windstill, egal was in der Kopfzeile steht – wer aufs Wasser schaut, sieht das Gras ja gar nicht.
+- Das Ufergras wiegt sich nicht mehr nur hin und her, es **legt sich in den Wind** und zittert darum herum – der Stoß läuft sichtbar durchs Revier.
+- Auf dem Wasser liegt eine zusätzliche feine Lage, die **mit dem Wind zieht** (`kraus`), und die Oberfläche wird rauer.
+- Die Schlupfwolke steht nicht mehr über der Strommitte, sondern dort, wohin der Wind sie drückt – bei Querwind also **am Leeufer**. Genau dort stehen dann auch die Ringe.
+
 ### Steigen: Nymphe oder Trockenfliege
 
 Gestiegen wird erst, wenn die Trockenfliegen-Rute freigeschaltet ist (ab Staffel 2). Vorher bleiben alle Fische am Grund.
@@ -531,6 +570,8 @@ Er ist das einzige Tier im Spiel, das etwas von dir will. Alle anderen sind Kuli
 
 **In allen 19 Revieren nachgemessen** – mit künstlich hochgesetzter Rate, damit in einer Viertelstunde genug Besuche zusammenkommen: Überall findet der Vogel einen Platz über den Standplätzen, landet, taucht und fängt; überall findet der Otter die Uferkante und frisst an Land (den Notfall „frisst im Wasser treibend" brauchte kein einziges Revier). Auch das engste Wasser – Mühlbach, Eisrinne – und das flachste – die Kiesbank – reichen dafür.
 
+**Im Anschlag liegt die Rute beiseite** – Blank, Griff, Ringe, Schnur, Sighter, Fliege und Indikator zusammen. Sie stand sonst quer durch das Korn, und auf einem Foto hat Opas Rute ohnehin nichts verloren. Beim Zurückkommen kommt nur zurück, was vorher montiert war.
+
 Kommst du auf 12 m heran, fliegt er von selbst ab. Das ist der Ausweg ohne Schuss – er kommt nur in ein paar Minuten wieder.
 
 **Wie oft er kommt**, bestimmt das Revier (`kormoran` in `js/data.js`, sonst aus der Staffel). Der Wert teilt alle Wartezeiten:
@@ -549,7 +590,7 @@ Dieser Wert war in der ersten Fassung nur ein Ein-Aus-Schalter: Er stand in den 
 
 Das Korn liegt dabei `position: fixed` und damit in der Mitte des **Bildes**, nicht in der Mitte seines Elternteils. In der Kopfzeile stand es auf halber Höhe der Kopfzeile – also ganz oben am Rand, Zentimeter neben dem Punkt, auf den der Schuss tatsächlich geht. Nachgemessen decken sich Korn, Fenstermitte und Leinwandmitte jetzt auf den Bildpunkt genau.
 
-**Am Rechner führt die Maus.** Der Anschlag fängt den Mauszeiger ein (`requestPointerLock`): Die Maus bewegt dann das Bild, ohne dass man ziehen muss, und der **linke Knopf ist der Abzug**. Die waagrechte Achse läuft dabei mit Minus, wie beim Ziehen auch (dort steht `sg` auf −1); mit Plus wanderte das Korn nach rechts, wenn man die Maus nach links schob. Das gilt nur im Anschlag – beim Fischen bleibt alles, wie es war. Am Finger gibt es keinen Zeiger zum Einfangen, dort wird weiter gezogen und über SCHUSS ausgelöst. Wird der Zeiger freigegeben (Escape tut das von selbst), endet auch der Anschlag; sonst stünde man mit Korn da und könnte sich nicht mehr umsehen.
+**Am Rechner führt die Maus.** Der Anschlag fängt den Mauszeiger ein (`requestPointerLock`): Die Maus bewegt dann das Bild, ohne dass man ziehen muss, und der **linke Knopf ist der Abzug**. Die waagrechte Achse läuft dabei mit Minus, wie beim Ziehen auch (dort steht `sg` auf −1); mit Plus wanderte das Korn nach rechts, wenn man die Maus nach links schob. Das gilt nur im Anschlag – beim Fischen bleibt alles, wie es war. Am Finger gibt es keinen Zeiger zum Einfangen, dort wird weiter gezogen und über SCHUSS ausgelöst. Wird der Zeiger freigegeben – durch Escape, einen Fensterwechsel oder den Browser von sich aus –, **bleibt der Anschlag stehen**: Ziehen führt den Blick genauso, und der nächste Klick aufs Bild fängt den Zeiger wieder ein. Vorher endete damit der ganze Anschlag, und zwar ohne sichtbaren Grund. Aus demselben Grund schließt auch der **Rechtsklick** den Anschlag nicht mehr – er ist im ganzen Spiel die Blicksteuerung, und wer damit das Korn führte, flog heraus, ohne etwas falsch gemacht zu haben. Hinaus geht es über den Knopf und über Escape.
 
 **Vergrößerung: 1×, 3×, 5×, dann wieder von vorn.** Auf einen Vogel auf dreißig Meter ist einfach zu wenig, um Kopf und Rücken zu unterscheiden – und genau das braucht man, um zu wissen, worauf man hält.
 

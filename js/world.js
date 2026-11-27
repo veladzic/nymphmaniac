@@ -505,6 +505,7 @@ const WATER_FS = `
 precision highp float;
 uniform sampler2D uN,uSkyT,uRefl,uScene,uDepthT;
 uniform float uTime,uClear,uMurk,uFogNear,uFogFar,uSun,uRot,uGain,uFx,uNear,uFar,uNoRefl;
+uniform vec3 uWind;
 uniform vec3 uShallow,uDeep,uSkyTop,uSkyBot,uFog,uSunDir,uSunCol,uBankCol;
 uniform vec2 uInv; uniform vec4 uWader;
 varying float vDepth; varying float vSpeed; varying float vFoam; varying float vBank; varying vec3 vW;
@@ -517,8 +518,11 @@ void main(){
   float ph1=fract(uTime*0.3), ph2=fract(uTime*0.3+0.5), w2=abs(1.-2.*ph1);
   vec4 m=mix(lay(vW.xz,ph1,vec2(0.)), lay(vW.xz,ph2,vec2(0.37,0.61)), w2);
   vec4 fine=texture2D(uN, vW.xz*vec2(1.3,0.8)+vec2(0.,-uTime*(0.25+vSpeed*0.5)));
-  float rough=0.22+clamp(vSpeed,0.,1.7)*0.62;
-  vec2 nxz=((m.rg-0.5)*2.2+(fine.rg-0.5)*0.7)*rough;
+  // Windkrause: eine zusaetzliche feine Lage, die mit dem Wind zieht - quer zur
+  // Stroemung, wenn der Wind quer steht. Daran sieht man die Staerke, ohne sie zu lesen.
+  vec4 kraus=texture2D(uN, vW.xz*vec2(2.3,1.9)-uWind.xy*uTime*0.5);
+  float rough=0.22+clamp(vSpeed,0.,1.7)*0.62+uWind.z*1.0;
+  vec2 nxz=((m.rg-0.5)*2.2+(fine.rg-0.5)*0.7+(kraus.rg-0.5)*uWind.z*3.4)*rough;
   // Bugwelle: Stauring um die Beine, Kielwasser-V und Schaumfahne stromab
   vec2 wp=vW.xz-uWader.xy; float wr=length(wp), wk=0.;
   if(uWader.z>0. && wr<6.){
@@ -806,6 +810,10 @@ export class World {
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
     this.timeU = { value: 0 };
+    // Wind: xy ist die Richtung mal der Staerke, z die Staerke allein. Gras, Wasser
+    // und die Schlupfwolke haengen daran - alle drei am selben Uniform, damit sie
+    // nicht auseinanderlaufen.
+    this.windU = { value: new THREE.Vector3(0, 0, 0) };
     this.noiseTex = makeNoiseTex();
     // Staerke der Kaustiken, haengt am Licht des Reviers. Liegt hier und nicht im Revieraufbau,
     // weil Fischmaterialien ueber Reviergrenzen hinweg bestehen bleiben.
@@ -836,7 +844,7 @@ export class World {
     this.fishGeos = {};
 
     this.waterU = {
-      uN: { value: this.noiseTex }, uSkyT: this.skyU.uSky, uRot: this.skyU.uRot, uGain: this.skyU.uGain, uTime: this.timeU, uClear: { value: 0 }, uMurk: { value: 0 }, uSun: { value: 1 },
+      uN: { value: this.noiseTex }, uSkyT: this.skyU.uSky, uRot: this.skyU.uRot, uGain: this.skyU.uGain, uTime: this.timeU, uWind: this.windU, uClear: { value: 0 }, uMurk: { value: 0 }, uSun: { value: 1 },
       uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uSkyTop: { value: new THREE.Color() }, uSkyBot: { value: new THREE.Color() },
       uFog: { value: new THREE.Color() }, uFogNear: { value: 25 }, uFogFar: { value: 230 }, uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) }, uBankCol: { value: new THREE.Color() },
       uRefl: { value: null }, uScene: { value: null }, uDepthT: { value: null }, uFx: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1200 },
@@ -872,6 +880,25 @@ export class World {
     window.addEventListener('resize', () => this.resize());
   }
 
+  // wx/wz ist die Richtung, in die es weht (Einheitsvektor), v die Staerke von 0 bis 1.
+  setWind(wx, wz, v) { this.windU.value.set(wx * v, wz * v, v); }
+
+  // Im Anschlag liegt die Rute beiseite. Sie steht sonst quer durch das Korn - und auf
+  // einem Foto hat Opas Rute ohnehin nichts verloren. Alles, was zum Geraet gehoert,
+  // geht zusammen: Blank, Griff, Ringe, Schnur, Sighter, Fliege, Indikator.
+  setRute(on) {
+    on = !!on;
+    if (this.ruteAn === on) return;
+    this.ruteAn = on;
+    for (const m of [...this.rodSegs, ...this.inLine, ...this.lineSegs, ...this.sighter,
+                     ...this.guides.map(g => g.m), this.handle, this.line, this.dropSeg]) if (m) m.visible = on;
+    // Fliege und Indikator haengen an der montierten Rute: Beim Zurueckholen kommt nur
+    // zurueck, was auch vorher da war - sonst schwimmt plotzlich eine Trockenfliege am
+    // Nymphenrig.
+    if (this.nymph) this.nymph.visible = on && this.rigMode !== 'dry';
+    if (this.dryFly) this.dryFly.visible = on && this.rigMode === 'dry';
+    if (this.indMesh && !on) this.indMesh.visible = false;
+  }
   setPov(on) { this.pov = !!on; this.resize(); }
   setZoom(z) { if ((this.zoom || 1) === z) return; this.zoom = z; this.resize(); }
 
@@ -1857,12 +1884,28 @@ export class World {
     };
     const shade = () => { const b = 0.78 + rnd() * 0.4; return new THREE.Color(b * (0.88 + rnd() * 0.2), b, b * (0.8 + rnd() * 0.25)); };
     const barkMat = new THREE.MeshStandardMaterial({ map: this.tex.bark, normalMap: this.tex.barkN, roughness: 1, color: C(0xddd2c4) });
+    // Kronen im Wind. Das Gras allein reicht nicht: Wer aufs Wasser schaut, sieht es gar
+    // nicht, und ohne bewegte Baeume liest sich die Szene als windstill - egal, was in
+    // der Kopfzeile steht. Die ganze Krone legt sich darum als Block in den Wind und
+    // schwingt in der Boe nach; der Stamm bleibt stehen, wie er es auch in Wirklichkeit tut.
+    const windKrone = m => {
+      m.onBeforeCompile = sh => {
+        sh.uniforms.uTime = this.timeU;
+        sh.uniforms.uWind = this.windU;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n'
+            + 'float kBoe=0.55+0.45*sin(uTime*0.9+(instanceMatrix[3].x*uWind.x+instanceMatrix[3].z*uWind.y)*0.4);\n'
+            + 'float kZit=sin(uTime*2.3+instanceMatrix[3].x*1.1+instanceMatrix[3].z*0.7)*0.25;\n'
+            + 'transformed.xz+=uWind.xy*(0.34*kBoe+0.1*kZit);\n#endif');
+      };
+      return m;
+    };
     const cardMat = tex => new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
     const cardDepth = tex => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
-    const needleMat = cardMat(this.tex.branch), needleDepth = cardDepth(this.tex.branch);
+    const needleMat = windKrone(cardMat(this.tex.branch)), needleDepth = windKrone(cardDepth(this.tex.branch));
     // Im Winter tragen die Laubbaeume Geaest statt Laub - dieselbe Krone, andere Karte.
     const crownTex = win ? this.tex.twig : this.tex.leaf;
-    const leafMat = cardMat(crownTex), leafDepth = cardDepth(crownTex);
+    const leafMat = windKrone(cardMat(crownTex)), leafDepth = windKrone(cardDepth(crownTex));
     // Herbst: kraeftig gelb. Winter: das Geaest bleibt holzfarben, der Laubfaktor des Reviers
     // wuerde es sonst einfaerben.
     // Die Laubkarte ist gruen; um daraus Gelb zu machen, muss Rot weit ueber Gruen liegen
@@ -1940,8 +1983,19 @@ export class World {
       const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide });
       m.onBeforeCompile = sh => {
         sh.uniforms.uTime = this.timeU;
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.x+=sin(uTime*1.8+instanceMatrix[3].x*0.9+instanceMatrix[3].z*0.6)*' + amp.toFixed(3) + '*uv.y*uv.y;\n#endif');
+        // Ohne Wind wiegt sich das Gras wie bisher. Mit Wind legt es sich dazu in die
+        // Richtung, aus der es weht, und der Stoss laeuft sichtbar durchs Revier: Der
+        // Halm steht nicht mehr senkrecht, er haengt schief und zittert darum herum.
+        sh.uniforms.uWind = this.windU;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n'
+            + 'float wH=uv.y*uv.y;\n'
+            + 'float wPh=sin(uTime*(1.8+uWind.z*1.7)+instanceMatrix[3].x*0.9+instanceMatrix[3].z*0.6);\n'
+            // Die Boe laeuft mit dem Wind ueber das Revier: eine lange Welle laengs der
+            // Windrichtung. Ohne sie wackelt zwar jeder Halm, aber nichts zieht durch.
+            + 'float wBoe=0.5+0.5*sin(uTime*1.15+(instanceMatrix[3].x*uWind.x+instanceMatrix[3].z*uWind.y)*0.5);\n'
+            + 'transformed.x+=' + amp.toFixed(3) + '*(wPh+uWind.x*(2.6+2.4*wBoe))*wH;\n'
+            + 'transformed.z+=' + amp.toFixed(3) + '*(uWind.y*(2.6+2.4*wBoe))*wH;\n#endif');
         // Verschattung am Fuss: zwischen den Halmen kommt unten kaum Licht an. Ohne das
         // sitzt jeder Grasbuschel wie aufgeklebt auf dem Boden - das ist der deutlichste
         // Unterschied zwischen gerechnetem und wirklichem Bewuchs, und er kostet nichts.
@@ -2597,7 +2651,7 @@ export class World {
     if (this._cv > 0.002 && this._cvPos) { const e = this._cv * this._cv * (3 - 2 * this._cv); this.camera.position.lerp(this._cvPos, e); lk.lerp(this._cvLook, e); }
     // in der Nahaufnahme liegt die Rute beiseite, sonst ragt die Rolle gross ins Bild
     const hid = this._cv > 0.35;
-    if (hid !== !!this._rodHid) { this._rodHid = hid; for (const m of [...this.rodSegs, ...this.inLine, ...this.lineSegs, ...this.guides.map(g => g.m), this.handle, this.line, this.angler]) if (m) m.visible = !hid; }   // auch der Angler: bei grossen Fischen steht die Kamera hoeher und saehe sonst seinen Kopf
+    if (hid !== !!this._rodHid) { this._rodHid = hid; const zeig = !hid && this.ruteAn !== false; for (const m of [...this.rodSegs, ...this.inLine, ...this.lineSegs, ...this.guides.map(g => g.m), this.handle, this.line]) if (m) m.visible = zeig; if (this.angler) this.angler.visible = !hid; }   // auch der Angler: bei grossen Fischen steht die Kamera hoeher und saehe sonst seinen Kopf
     this.camera.lookAt(lk);
     this.sky.position.copy(this.camera.position);
     // Sonne & Schatten folgen dem Angler
@@ -2623,14 +2677,17 @@ export class World {
       // Tiere steigen: Jedes laeuft eine Saegezahnbahn von der Oberflaeche nach oben und
       // setzt unten wieder an. Genau das sieht man am Fluss - eine Saeule, die aufsteigt,
       // kein gleichmaessiges Gewimmel.
-      const h = this.hatchOn, mid = h && this.river ? this.river.cx(cz) : cxp;
+      // Die Wolke steht nicht ueber der Strommitte, sondern dort, wohin der Wind sie
+      // drueckt - bei Querwind also am Leeufer. Genau dort stehen dann auch die Ringe.
+      const wv = this.windU.value;
+      const h = this.hatchOn, mid = (h && this.river ? this.river.cx(cz) : cxp) + wv.x * 2.4;
       const n = h ? this.bugSeed.length : this.bugIdle;
       this.bugSeed.forEach((s, i) => {
         if (i >= n) { b[i * 3 + 1] = -1000; return; }            // geparkt, bis es schwaermt
         b[i * 3] = mid + s[0] * (h ? 0.7 : 1) + Math.sin(t * s[4] + s[3]) * 0.8 + Math.sin(t * 3.1 * s[4] + i) * 0.15;
         b[i * 3 + 1] = h ? 0.04 + ((t * 0.21 * s[4] + s[3] * 0.16) % 1) * 2.1 + Math.sin(t * 2.4 * s[4] + i) * 0.06
                          : s[1] + Math.sin(t * 1.7 * s[4] + s[3] * 2) * 0.35;
-        b[i * 3 + 2] = cz + s[2] + Math.cos(t * 0.8 * s[4] + s[3]) * 0.9;
+        b[i * 3 + 2] = cz + wv.y * 2.4 + s[2] + Math.cos(t * 0.8 * s[4] + s[3]) * 0.9;
       });
       this.bugs.geometry.attributes.position.needsUpdate = true;
     }

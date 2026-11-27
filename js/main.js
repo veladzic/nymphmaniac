@@ -1,7 +1,7 @@
 // Nymphmaniac – Spiellogik: Wurf, Drift, Biss, Drill, Fortschritt, UI
 import { T, LANGS, getLang, setLang, loc } from './i18n.js';
 import { World } from './world.js';
-import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS } from './data.js';
+import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS } from './data.js';
 import { Net } from './net.js';
 import { LANE_X, Z_MIN, Z_MAX } from './river.js';
 import { Vector3 as THREE_V3, DefaultLoadingManager } from './three.module.min.js';
@@ -208,14 +208,14 @@ function enterRevier(i, keep) {
   const rv = REVIERE[i];
   // verlangt eine offene Aufgabe ein bestimmtes Licht, herrscht es bei jedem Besuch - sonst waere sie nur mit Glueck loesbar
   const ql = rv.quests.find(q => q.light && !save.quests[q.id]), lset = ql ? ql.light : rv.lights;
-  cond = { clarity: pick(rv.clarity), light: pick(lset ? LIGHTS.filter(l => lset.includes(l.id)) : LIGHTS), sampled: false, hatch: null, hatchWait: 25 + Math.random() * 40 };
+  cond = { clarity: pick(rv.clarity), light: pick(lset ? LIGHTS.filter(l => lset.includes(l.id)) : LIGHTS), wind: windWuerfeln(rv), sampled: false, hatch: null, hatchWait: 25 + Math.random() * 40 };
   const ins = [...rv.insects].sort(() => Math.random() - 0.5);
   if (cond.clarity === 2 && ins.includes('worm')) { ins.splice(ins.indexOf('worm'), 1); ins.unshift('worm'); }
   cond.i1 = ins[0]; cond.i2 = ins[1];
   // Beim Neuladen der Seite bleiben Wasser, Licht, Insekten und der umgedrehte Stein erhalten; nur ein neuer Besuch wuerfelt neu
   const sc = save.cond;
   if (keep && sc && sc.revier === i && rv.insects.includes(sc.i1) && LIGHTS.some(l => l.id === sc.light)) {
-    cond = { clarity: sc.clarity, light: LIGHTS.find(l => l.id === sc.light), sampled: !!sc.sampled, i1: sc.i1, i2: sc.i2, hatch: null, hatchWait: 25 + Math.random() * 40 };
+    cond = { clarity: sc.clarity, light: LIGHTS.find(l => l.id === sc.light), wind: sc.wind && WINDS.some(w => w.id === sc.wind.id) ? sc.wind : windWuerfeln(rv), sampled: !!sc.sampled, i1: sc.i1, i2: sc.i2, hatch: null, hatchWait: 25 + Math.random() * 40 };
     // Ein laufender Schlupf ueberlebt das Neuladen, solange er noch laeuft. Gespeichert
     // wird sein Ende als Zeitpunkt, nicht die Restdauer - sonst liefe er beim Neuladen
     // jedes Mal von vorn los.
@@ -225,6 +225,7 @@ function enterRevier(i, keep) {
   saveCond();
   river = world.buildRevier(rv, cond);
   applyHatch();
+  applyWind();
   world.setPolar(save.level >= 2);
   S.px = LANE_X; S.pz = 0; world.camZ = 0; world.camX = LANE_X; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
   fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
@@ -297,9 +298,54 @@ function checkOld(announce) {
 const HATCH_LIGHT = { morgen: 1.0, abend: 1.35, bedeckt: 0.85, mittag: 0.3 };
 const HATCH_MEAN = 190;          // mittleres Warten in Sekunden bei Gewicht 1
 const hatchable = i => !!(i && INSECTS[i] && INSECTS[i].adult);
+// ---------- Der Wind ----------
+//
+// Die dritte Bedingung neben Wasser und Licht, und die einzige, die den Wurf selbst
+// anfasst: Gegen den Wind kommt man nicht so weit, Querwind versetzt die Fliege, und in
+// Boeen geht der Zielring auf. Wie stark es beisst, haengt an der Rute - eine
+// Trockenfliege ist ein Stueck Feder an einer dicken Flugschnur, eine Euro-Nymphe ein
+// Bleiklumpen an einem Faden.
+const windArt = () => WINDS.find(w => w.id === (cond && cond.wind ? cond.wind.id : 'still')) || WINDS[0];
+const windV = () => (cond && cond.wind ? cond.wind.v : 0);
+const windRig = () => (isDry() ? 1 : rigMode() === 'indi' ? 0.7 : 0.35);
+// Wie windig ein Revier ist, steht nicht in den Daten, es ergibt sich: Wo Wald steht
+// oder eine Klamm, liegt es geschuetzt; im Herbst und Winter weht es staerker.
+function windWuerfeln(rv) {
+  const schutz = clamp((rv.trees || 0) * 0.45 + (rv.cliff ? 0.3 : 0), 0, 0.75);
+  const rau = clamp(0.62 + (rv.season >= 3 ? 0.22 : 0) - schutz, 0.08, 0.9);
+  const g = [1.1 - rau, 0.95, rau * 1.45, rau * rau * 1.2];
+  let sum = g.reduce((a, b) => a + b, 0), r = Math.random() * sum, i = 0;
+  while (i < g.length - 1 && r > g[i]) { r -= g[i]; i++; }
+  const a = Math.random() * Math.PI * 2, W = WINDS[i];
+  return { id: W.id, v: W.v, boe: W.boe, wx: Math.sin(a), wz: Math.cos(a) };
+}
+function applyWind() {
+  const w = cond && cond.wind;
+  world.setWind(w ? w.wx : 0, w ? w.wz : 0, w ? w.v : 0);
+}
+// Weite: mit dem Wind traegt der Wurf weiter, gegen ihn faellt die Schnur zusammen.
+function windWeit(ux, uz) {
+  const w = cond && cond.wind;
+  if (!w || !w.v) return 1;
+  const gegen = -(ux * w.wx + uz * w.wz);                 // 1 = voll dagegen, -1 = voll damit
+  return clamp(1 - gegen * 0.24 * w.v * windRig(), 0.7, 1.2);
+}
+// Versatz: nur der Seitenanteil. Der Laengsanteil steckt schon in der Weite, und zweimal
+// dasselbe zu rechnen macht den Wind nicht ehrlicher, nur unberechenbar.
+function windDrift(ux, uz, d) {
+  const w = cond && cond.wind;
+  if (!w || !w.v) return null;
+  const nx = -uz, nz = ux;
+  const k = (w.wx * nx + w.wz * nz) * w.v * windRig() * 0.085 * d;
+  return { x: nx * k, z: nz * k };
+}
+// Boeen gehen auf den Zielring, nicht auf die Weite: Man weiss, wohin man will, und
+// trifft es trotzdem nicht.
+const windBoe = () => { const w = cond && cond.wind; return w ? w.boe * w.v * windRig() * 0.22 : 0; };
+
 function saveCond() {
   const h = cond.hatch;
-  save.cond = { revier: save.revier, clarity: cond.clarity, light: cond.light.id, i1: cond.i1, i2: cond.i2, sampled: cond.sampled,
+  save.cond = { revier: save.revier, clarity: cond.clarity, light: cond.light.id, wind: cond.wind, i1: cond.i1, i2: cond.i2, sampled: cond.sampled,
     hatch: h ? { ins: h.ins, end: Date.now() + h.t * 1000 } : null };
 }
 // Welche Art schluepft: moeglichst die, die unter dem Stein sass - sonst waere die
@@ -362,7 +408,9 @@ function updateHatch(dt) {
   if (cond.hatchWait > 0) return;
   const ins = hatchArt();
   if (!ins) { cond.hatchWait = 120; return; }               // Revier ohne schluepfende Art
-  const w = (HATCH_LIGHT[cond.light.id] || 0.8) * (INSECTS[ins].hatch || 1);
+  // Bei Sturm bleiben die Tiere unten: Was aufsteigt, wird vom Wasser gerissen, bevor
+  // es fliegt. Boeig heisst darum ein Viertel der Schlupfwahrscheinlichkeit.
+  const w = (HATCH_LIGHT[cond.light.id] || 0.8) * (INSECTS[ins].hatch || 1) * (1 - 0.75 * windV());
   if (Math.random() < dt * w / HATCH_MEAN) startHatch(ins);
 }
 
@@ -529,6 +577,7 @@ function toGun(on) {
   // war. Das ist nicht nur huebscher, es ist auch das Einzige, womit man zielen kann.
   if (on) { S.povVor = save.set.pov; world.setPov(true); }
   else world.setPov(!!S.povVor);
+  world.setRute(!on);                                        // die Rute liegt im Anschlag beiseite
   S.mode = on ? 'gun' : 'idle';
   S.aim = null; S.aimU = null;
   S.zoom = 0; world.setZoom(1); zoomLabel();
@@ -676,6 +725,7 @@ function toFoto(on) {
   if (!on && S.mode !== 'foto') return;
   if (on) { S.povVor = save.set.pov; world.setPov(true); }
   else world.setPov(!!S.povVor);
+  world.setRute(!on);                                        // kein Rutenblank quer durchs Bild
   S.mode = on ? 'foto' : 'idle';
   S.aim = null; S.aimU = null;
   S.zoom = 0; world.setZoom(1); zoomLabel();
@@ -744,10 +794,13 @@ function castTarget(pt) {
   const h = hand();
   let dx = pt.x - h.x, dz = pt.z - h.z, d = Math.hypot(dx, dz);
   if (d < 0.4) return null;
-  const dd = clamp(d, 2.6, isEuro() ? 7.6 : isDry() ? 12 : 10.5); dx *= dd / d; dz *= dd / d;   // mit Flugschnur geht es weiter hinaus
+  const wf = windWeit(dx / d, dz / d);                      // gegen den Wind kommt auch die Wurfhilfe nicht weiter
+  const dd = clamp(d, 2.6, (isEuro() ? 7.6 : isDry() ? 12 : 10.5) * wf); dx *= dd / d; dz *= dd / d;   // mit Flugschnur geht es weiter hinaus
   if (dz > 1.0) dz = 1.0;
   const tx = h.x + dx, tz = h.z + dz;
-  return { tx, tz, dx, dz, ok: river.depthAt(tx, tz) >= 0.1 };
+  // Mit Wurfhilfe haelt der Angler von selbst in den Wind - sie nimmt einem ja auch
+  // das Abschaetzen der Weite ab. Ohne sie muss man es selbst tun.
+  return { tx, tz, dx, dz, drift: null, ok: river.depthAt(tx, tz) >= 0.1 };
 }
 // Wurf ohne Wurfhilfe: die Richtung kommt vom angetippten Punkt, die Weite aus der Laenge des Zugs.
 // Ein blosser Tipper wirft genau dorthin, wie frueher - erst das Ziehen aendert die Weite.
@@ -757,11 +810,11 @@ const MPP = () => 8 / Math.max(240, window.innerHeight * 0.35);   // Meter je Bi
 function castAim(dist) {
   const u = S.aimU; if (!u) return null;
   const h = hand(), b = castBand();
-  const dd = clamp(dist, 2.6, b.max);
+  const dd = clamp(dist, 2.6, b.max * windWeit(u.ux, u.uz));
   const tx = h.x + u.ux * dd, tz = h.z + u.uz * dd;
   // Je weiter ueber der bequemen Weite der Rute, desto weniger genau - quadratisch, nicht linear
   const over = Math.max(0, dd - b.best) / Math.max(0.1, b.max - b.best);
-  return { tx, tz, dd, over, spread: 0.1 + over * over * 0.6, ok: river.depthAt(tx, tz) >= 0.1 };
+  return { tx, tz, dd, over, spread: 0.1 + over * over * 0.6 + windBoe(), drift: windDrift(u.ux, u.uz, dd), ok: river.depthAt(tx, tz) >= 0.1 };
 }
 function aimStart(cx, cy) {
   const pt = world.screenToWater(cx, cy);
@@ -783,6 +836,8 @@ function doCast(a, vy = 0) {
   const h = hand();
   // Streuung um den Zielpunkt: Richtung gleichverteilt, Abstand glockenfoermig
   let tx = a.tx, tz = a.tz;
+  // Querwind: die Fliege kommt seitlich versetzt herunter. Wer das weiss, haelt dagegen.
+  if (a.drift) { tx += a.drift.x; tz += a.drift.z; }
   const sp = a.spread || 0;
   if (sp > 0.001) {
     const ang = Math.random() * 6.2832, r = sp * Math.sqrt(-2 * Math.log(1 - Math.random() * 0.9));
@@ -860,11 +915,13 @@ function updateCast(dt) {
     const hd = c.hard || 0;
     net.send('wurf', { x: +n.x.toFixed(2), z: +n.z.toFixed(2), hart: +hd.toFixed(2) });
     world.splash(n.x, n.z, 0.5 + hd * 1.8); sfx.plop(n.x, n.z);
-    if (hd > 0.45) {
+    // Auf gekraeuseltem Wasser faellt ein harter Wurf weniger auf - der Wind schlaegt
+    // selbst Wellen, und der Fisch sieht die Schnur schlechter. Das ist der Trost am Wind.
+    if (hd > 0.45 + windV() * 0.2) {
       sfx.splash(n.x, n.z, 0.6 + hd);
       const rad = 0.8 + hd * 1.8;
       let sp = 0;
-      for (const f of fish) if (Math.hypot(f.x - n.x, f.z - n.z) < rad) { f.wary = Math.max(f.wary, 8 + hd * 8); sp++; }
+      for (const f of fish) if (Math.hypot(f.x - n.x, f.z - n.z) < rad) { f.wary = Math.max(f.wary, (8 + hd * 8) * (1 - 0.35 * windV())); sp++; }
       toast(sp ? T('Geklatscht – die Fische hier sind jetzt misstrauisch. Kürzer werfen oder näher heranwaten.')
                : T('Geklatscht – zu viel Weite für die Rute. Näher heranwaten.'), 3600);
     }
@@ -1331,10 +1388,29 @@ function updateTip() {
 }
 const tipGone = new Set();   // weggedrückte Tipps bleiben für diese Sitzung aus
 $('tip').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tipGone.add($('tip').textContent); updateTip(); });
+// Die Windrose oben links. Gerechnet wird in Kamerakoordinaten - dort ist -z vorn und
+// +x rechts -, damit der Pfeil genau dorthin zeigt, wohin der Wind die Fliege im Bild
+// treibt. Ueber Winkel im Weltsystem waere es dasselbe Ergebnis mit zwei Vorzeichen,
+// die man jedes Mal neu nachschlagen muss.
+function windRose() {
+  const wr = $('windRose'), w = cond && cond.wind, an = !!(w && w.v) && !!world.camera;
+  if (wr.classList.contains('an') !== an) wr.classList.toggle('an', an);
+  if (!an) return;
+  const cam = world.camera;
+  const v = _gv.set(w.wx, 0, w.wz).transformDirection(cam.matrixWorldInverse);
+  const a = Math.atan2(v.x, -v.z) * 180 / Math.PI;
+  if (wr._a === undefined || Math.abs(a - wr._a) > 1.2) {
+    wr._a = a;
+    wr.firstChild.style.transform = `rotate(${a.toFixed(0)}deg)`;
+    wr.firstChild.style.opacity = (0.55 + 0.45 * w.v).toFixed(2);
+  }
+}
+
 function updateHUD() {
   const rv = REVIERE[save.revier], fly = curFly();
   $('rvName').textContent = rv.name;
-  $('rvCond').textContent = `${T(CLARITY[cond.clarity])} · ${cond.light.name}` + (cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
+  windRose();
+  $('rvCond').textContent = `${T(CLARITY[cond.clarity])} · ${cond.light.name}` + (windV() ? ` · ${windArt().kurz}` : '') + (cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
   $('xpfill').style.width = (save.level >= MAX_LEVEL ? 100 : save.xp / xpNeed(save.level) * 100) + '%';
   $('xptext').textContent = T('Stufe {0}', save.level) + (save.level >= MAX_LEVEL ? '' : ` · ${save.xp} / ${xpNeed(save.level)} XP`);
   const rm = rigMode();
@@ -1762,13 +1838,21 @@ document.addEventListener('mousemove', e => {
   S.yaw -= e.movementX * k;
   S.pitch = clamp(S.pitch - e.movementY * k * 0.85, -0.75, 0.55);
 });
-document.addEventListener('mousedown', e => { if (gunLock() && e.button === 0) { e.preventDefault(); if (S.mode === 'foto') fotoAusloesen(); else shoot(); } });
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !anschlag()) return;
+  if (gunLock()) { e.preventDefault(); if (S.mode === 'foto') fotoAusloesen(); else shoot(); }
+  // Zeiger weg: Der erste Klick holt ihn zurueck, statt zu schiessen. Sonst knallt es
+  // beim Zurueckklicken ins Fenster - und der Knall vergraemt den ganzen Zug.
+  else if (e.target === canvas && feineMaus()) fangZeiger();
+});
 // Der Browser gibt den Zeiger bei Escape von selbst frei - dann ist auch der Anschlag
 // vorbei, sonst stuende man plotzlich mit Korn da und koennte sich nicht mehr umsehen.
+// Wird der Zeiger freigegeben - durch Escape, einen Fensterwechsel oder den Browser von
+// sich aus -, bleibt der Anschlag stehen. Gefangen ist man dadurch nicht: Ziehen fuehrt
+// den Blick genauso, und der naechste Klick auf das Bild faengt den Zeiger wieder ein.
+// Vorher endete damit der ganze Anschlag, und zwar ohne sichtbaren Grund.
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas) return;
-  if (S.mode === 'gun') toGun(false);
-  else if (S.mode === 'foto') toFoto(false);
+  if (anschlag()) updateGauges();
 });
 $('btnRestart').addEventListener('click', () => { if (S.mode !== 'idle' || Load.on) return; S.yaw = 0; S.pitch = 0; travel(save.revier, () => { enterRevier(save.revier); toast(T('Zurück am Einstieg. Die Fische stehen neu.'), 2600); }); });
 
@@ -1872,7 +1956,11 @@ const ptrEnd = e => {
 };
 canvas.addEventListener('pointerup', ptrEnd);
 canvas.addEventListener('pointercancel', ptrEnd);
-canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (S.mode === 'drift') strike(); else if (S.mode === 'gun') toGun(false); else if (S.mode === 'foto') toFoto(false); });
+// Rechtsklick schliesst den Anschlag NICHT mehr. Er ist im ganzen Spiel die
+// Blicksteuerung - wer im Anschlag mit der rechten Taste zieht, um das Korn zu fuehren,
+// flog damit aus dem Anschlag heraus, ohne etwas falsch gemacht zu haben. Hinaus geht
+// es ueber den Knopf und ueber Escape.
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (S.mode === 'drift') strike(); });
 window.addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'Escape' && modalOpen() && modalOpts && !modalOpts.lock) return closeModal();
@@ -1980,7 +2068,10 @@ function updateGauges() {
     $('btnZoom').classList.toggle('hidden', !anschlag());
     zoomLabel();
     $('hud').classList.toggle('gunmode', S.mode === 'gun');
-    if (S.mode === 'gun' && !kormDa()) toGun(false);          // Vogel weg, Flinte weg
+    // Zieht das Tier ab, endet der Anschlag - aber mit einem Wort dazu. Ohne das sieht
+    // es aus, als waere das Spiel von selbst herausgesprungen, und genau so fuehlt es
+    // sich auch an: Man zielt, und ploetzlich steht man wieder am Wasser.
+    if (S.mode === 'gun' && !kormDa()) { toGun(false); toast(T('Weg. Die Flinte kannst du einpacken.'), 3000); }
   }
   // Die Kamera steht immer bereit, nicht nur wenn gerade ein Tier da ist: Man geht damit
   // auch auf die Suche, und die Vergroesserung taugt dabei als Fernglas.
@@ -2003,6 +2094,7 @@ function updateGauges() {
       el.classList.toggle('gut', !!m && m.pkt >= 60);
     }
   }
+  windRose();
   const euroG = isEuro();
   $('read').classList.toggle('off', !drift);
   $('gauge').classList.toggle('off', !drift);
@@ -2166,7 +2258,7 @@ function frame(now) {
   else S.air.on = 0;
   { const ind = rigMode() === 'indi' && S.mode === 'drift';
     if (ind) world.nymph.position.set(S.nymph.x, -S.nymph.d, S.nymph.z);
-    world.dryFly.visible = isDry() && !(S.mode === 'drift' && S.bite) && S.mode !== 'fight';   // genommen: die Fliege ist von der Oberflaeche verschwunden
+    world.dryFly.visible = isDry() && !(S.mode === 'drift' && S.bite) && S.mode !== 'fight' && !anschlag();   // genommen: die Fliege ist von der Oberflaeche verschwunden; im Anschlag liegt die ganze Rute beiseite
     world.setIndicator(ind ? S.nymph : null, S.bite || S.snag ? -0.13 : S.indSunk ? -0.05 : (S.indLow ? 0.005 : 0.03) + Math.sin(S.t * 5) * 0.006 - S.kick * 0.04); }
   world.setAim(S.mode === 'idle' ? S.aim : null);
   if (S.mode === 'drift') {
@@ -2277,6 +2369,7 @@ function applyLang() {
   for (const v of Object.values(INSECTS)) loc(v, 'name', 'hint', 'adult');   // 'adult' fehlte: die Namen der fliegenden Insekten standen in jeder Sprache deutsch da
   for (const f of FLIES) loc(f, 'name', 'desc');
   for (const l of LIGHTS) loc(l, 'name');
+  for (const w of WINDS) loc(w, 'name', 'kurz');
   for (const r of REVIERE) { loc(r, 'name', 'sub'); for (const q of r.quests) loc(q, 'text'); }
   for (const pg of PAGES) loc(pg, 'title', 'date', 'text');
   if (!applyLang.de) applyLang.de = { cl: [...CLARITY], lu: { ...LEVEL_UNLOCKS } };
@@ -2315,4 +2408,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, windWuerfeln, applyWind, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };

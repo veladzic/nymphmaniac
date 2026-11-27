@@ -17,7 +17,16 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; touch-action
 #topbar { position: absolute; top: calc(8px + var(--sat)); left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }
 #revierInfo { background: var(--panel); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 12px; padding: 7px 11px 8px; min-width: 0; max-width: 56vw; }
 #rvName { display: block; font-size: 14px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#rvCond { display: block; font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rvLine { display: flex; align-items: center; gap: 5px; min-width: 0; }
+#rvCond { display: block; font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Windrose: so klein, dass sie in die Zustandszeile passt. Der Pfeil zeigt, wohin es
+   weht - und zwar im Bild, nicht auf der Karte: Er dreht sich mit dem Blick mit, damit
+   man ihn lesen kann, ohne zu rechnen. Bei Windstille steht sie gar nicht da. */
+#windRose { position: relative; flex: 0 0 15px; width: 15px; height: 15px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); display: none; }
+#windRose.an { display: block; }
+#windRose i { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: block; }
+#windRose i::before { content: ''; position: absolute; left: 50%; top: 1px; margin-left: -2.5px; border-left: 2.5px solid transparent; border-right: 2.5px solid transparent; border-bottom: 5px solid #e6b84a; }
+#windRose i::after { content: ''; position: absolute; left: 50%; top: 5.5px; margin-left: -0.5px; width: 1px; height: 6px; background: rgba(230, 184, 74, .7); }
 /* Der Schlupf bekommt eine eigene Zeile: In #rvCond haette er die Zustandszeile
    abgeschnitten, die dort schon auf eine Zeile gekuerzt wird. */
 #rvHatch { display: none; font-size: 11px; font-weight: 700; color: #e6b84a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

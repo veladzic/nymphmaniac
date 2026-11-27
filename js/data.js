@@ -121,6 +121,16 @@ export const LIGHTS = [
   { id: 'bedeckt', name: 'bedeckt', act: 1.1, tint: [0.82, 0.85, 0.88], sun: 0.65 },
 ];
 
+// Wind: die dritte Bedingung neben Wasser und Licht - und die einzige, die den Wurf
+// selbst anfasst. v ist die Staerke von 0 bis 1, boe der Anteil, der in Stoessen kommt
+// und die Streuung aufgehen laesst.
+export const WINDS = [
+  { id: 'still', name: 'windstill', kurz: 'windstill', v: 0, boe: 0 },
+  { id: 'leicht', name: 'leichter Wind', kurz: 'leichter Wind', v: 0.34, boe: 0.25 },
+  { id: 'maessig', name: 'mäßiger Wind', kurz: 'mäßig', v: 0.64, boe: 0.5 },
+  { id: 'boeig', name: 'böig', kurz: 'böig', v: 1, boe: 0.85 },
+];
+
 export const SEASONS = ["Staffel 1 · Opas Tagebuch", "Staffel 2 · Lenis Karte", "Staffel 3 · Herbst im Unterlauf", "Staffel 4 · Der Winterkönig"];
 
 export const REVIERE = [
