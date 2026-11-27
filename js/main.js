@@ -1,7 +1,7 @@
 // Nymphmaniac – Spiellogik: Wurf, Drift, Biss, Drill, Fortschritt, UI
 import { T, LANGS, getLang, setLang, loc } from './i18n.js';
 import { World } from './world.js';
-import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS } from './data.js';
+import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P } from './data.js';
 import { Net } from './net.js';
 import { LANE_X, Z_MIN, Z_MAX } from './river.js';
 import { Vector3 as THREE_V3, DefaultLoadingManager } from './three.module.min.js';
@@ -206,16 +206,22 @@ const vibrate = p => { if (save.set.vib && navigator.vibrate) { try { navigator.
 function enterRevier(i, keep) {
   save.revier = i;
   const rv = REVIERE[i];
-  // verlangt eine offene Aufgabe ein bestimmtes Licht, herrscht es bei jedem Besuch - sonst waere sie nur mit Glueck loesbar
+  // verlangt eine offene Aufgabe ein bestimmtes Licht, kommt man zu der Stunde an, zu der
+  // es herrscht - sonst waere sie nur mit Glueck loesbar. Und dann frueh im Fenster, damit
+  // die Stimmung nicht gleich wieder kippt. Bewoelkung faellt dabei aus: sie wuerde das
+  // verlangte Licht ueberdecken.
   const ql = rv.quests.find(q => q.light && !save.quests[q.id]), lset = ql ? ql.light : rv.lights;
-  cond = { clarity: pick(rv.clarity), light: pick(lset ? LIGHTS.filter(l => lset.includes(l.id)) : LIGHTS), wind: windWuerfeln(rv), sampled: false, hatch: null, hatchWait: 25 + Math.random() * 40 };
+  const wunsch = lset ? pick(lset) : wuerfelLicht();
+  cond = { clarity: pick(rv.clarity), uhr: uhrFuerLicht(wunsch, rv.season, !!lset), bedeckt: !lset && Math.random() < BEDECKT_P, wind: windWuerfeln(rv), sampled: false, hatch: null, hatchWait: 25 + Math.random() * 40 };
+  cond.light = LIGHTS.find(l => l.id === lichtJetzt());
   const ins = [...rv.insects].sort(() => Math.random() - 0.5);
   if (cond.clarity === 2 && ins.includes('worm')) { ins.splice(ins.indexOf('worm'), 1); ins.unshift('worm'); }
   cond.i1 = ins[0]; cond.i2 = ins[1];
   // Beim Neuladen der Seite bleiben Wasser, Licht, Insekten und der umgedrehte Stein erhalten; nur ein neuer Besuch wuerfelt neu
   const sc = save.cond;
-  if (keep && sc && sc.revier === i && rv.insects.includes(sc.i1) && LIGHTS.some(l => l.id === sc.light)) {
-    cond = { clarity: sc.clarity, light: LIGHTS.find(l => l.id === sc.light), wind: sc.wind && WINDS.some(w => w.id === sc.wind.id) ? sc.wind : windWuerfeln(rv), sampled: !!sc.sampled, i1: sc.i1, i2: sc.i2, hatch: null, hatchWait: 25 + Math.random() * 40 };
+  if (keep && sc && sc.revier === i && rv.insects.includes(sc.i1) && sc.uhr != null) {
+    cond = { clarity: sc.clarity, uhr: sc.uhr, bedeckt: !!sc.bedeckt, wind: sc.wind && WINDS.some(w => w.id === sc.wind.id) ? sc.wind : windWuerfeln(rv), sampled: !!sc.sampled, i1: sc.i1, i2: sc.i2, hatch: null, hatchWait: 25 + Math.random() * 40 };
+    cond.light = LIGHTS.find(l => l.id === lichtJetzt());
     // Ein laufender Schlupf ueberlebt das Neuladen, solange er noch laeuft. Gespeichert
     // wird sein Ende als Zeitpunkt, nicht die Restdauer - sonst liefe er beim Neuladen
     // jedes Mal von vorn los.
@@ -295,7 +301,9 @@ function checkOld(announce) {
 //
 // Gewicht nach Licht: Eintagsfliegen und Koecherfliegen schluepfen in der Daemmerung,
 // in der prallen Mittagssonne fast nie.
-const HATCH_LIGHT = { morgen: 1.0, abend: 1.35, bedeckt: 0.85, mittag: 0.3 };
+// Nachts fast so viel wie am Abend: Die grossen Koecherfliegen warten auf die
+// Dunkelheit. Die Daemmerung bleibt die beste Stunde, die Nacht ist die zweitbeste.
+const HATCH_LIGHT = { morgen: 1.0, abend: 1.35, bedeckt: 0.85, mittag: 0.3, nacht: 1.25 };
 const HATCH_MEAN = 190;          // mittleres Warten in Sekunden bei Gewicht 1
 const hatchable = i => !!(i && INSECTS[i] && INSECTS[i].adult);
 // ---------- Der Wind ----------
@@ -359,9 +367,45 @@ function windDrift(ux, uz, d) {
 // trifft es trotzdem nicht.
 const windBoe = () => { const w = cond && cond.wind; return w ? w.boe * w.v * windRig() * 0.22 : 0; };
 
+// ---------- Die Uhr ----------
+// Das Licht wird nicht mehr gewuerfelt - die Ankunftszeit wird es, und danach laeuft die
+// Uhr weiter. Wer im Abendlicht ankommt, sieht es von selbst Nacht werden; das ist der
+// ganze Sinn der Sache. Gewuerfelt wird daneben nur noch die Bewoelkung, denn die ist
+// Wetter und keine Tageszeit.
+const wuerfelLicht = () => { let r = Math.random(); for (const [id, p] of LICHT_W) { r -= p; if (r <= 0) return id; } return 'mittag'; };
+// Was gerade herrscht: die Uhr sagt die Tageszeit, die Wolkendecke legt sich darueber.
+// Bedeckt gilt nur bei Tag - nachts ist ohnehin dunkel, und zwei Dunkelheiten sind eine zu viel.
+function lichtJetzt() {
+  const id = lichtVonUhr(cond.uhr, REVIERE[save.revier].season);
+  return cond.bedeckt && id !== 'nacht' ? 'bedeckt' : id;
+}
+// Der Lichtwechsel mitten im Besuch. Hier wird nichts neu gebaut: world.setLicht dreht
+// Lichtstaerken, Himmel und Nebel an Ort und Stelle weiter, die Fische bleiben stehen,
+// wo sie stehen.
+function setzLicht(id, sag) {
+  const vor = cond.light.id;
+  cond.light = LIGHTS.find(l => l.id === id) || LIGHTS[1];
+  world.setLicht(REVIERE[save.revier], cond);
+  sfx.setRiver(REVIERE[save.revier].speed, id);
+  if (sag && vor !== id) toast(id === 'nacht' ? T('Es ist dunkel geworden.') : vor === 'nacht' ? T('Es wird hell.') : T('Das Licht dreht: {0}.', T(cond.light.name)), 3600);
+  updateHUD();
+  saveCond();
+}
+// Laeuft, solange gefischt wird. Nicht im Titelbild und nicht hinter einem Fenster:
+// Sonst verginge die Daemmerung, waehrend man die Fliegendose durchsieht.
+let uhrZeigt = -1;
+function tickUhr(dt) {
+  if (!cond || S.mode === 'title') return;
+  cond.uhr = (cond.uhr + dt * UHR_TEMPO / 60) % 1440;
+  const id = lichtJetzt();
+  if (id !== cond.light.id) setzLicht(id, true);
+  const m = Math.floor(cond.uhr);
+  if (m !== uhrZeigt) { uhrZeigt = m; $('uhr').textContent = uhrText(cond.uhr); if (m % 10 === 0) saveCond(); }
+}
+
 function saveCond() {
   const h = cond.hatch;
-  save.cond = { revier: save.revier, clarity: cond.clarity, light: cond.light.id, wind: cond.wind, i1: cond.i1, i2: cond.i2, sampled: cond.sampled,
+  save.cond = { revier: save.revier, clarity: cond.clarity, light: cond.light.id, uhr: cond.uhr, bedeckt: cond.bedeckt, wind: cond.wind, i1: cond.i1, i2: cond.i2, sampled: cond.sampled,
     hatch: h ? { ins: h.ins, end: Date.now() + h.t * 1000 } : null };
 }
 // Welche Art schluepft: moeglichst die, die unter dem Stein sass - sonst waere die
@@ -1431,6 +1475,7 @@ function updateHUD() {
   const rv = REVIERE[save.revier], fly = curFly();
   $('rvName').textContent = rv.name;
   windRose();
+  uhrZeigt = Math.floor(cond.uhr); $('uhr').textContent = uhrText(cond.uhr);
   $('rvCond').textContent = `${T(CLARITY[cond.clarity])} · ${cond.light.name}` + (windV() ? ` · ${windArt().kurz}` : '') + (cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
   $('xpfill').style.width = (save.level >= MAX_LEVEL ? 100 : save.xp / xpNeed(save.level) * 100) + '%';
   $('xptext').textContent = T('Stufe {0}', save.level) + (save.level >= MAX_LEVEL ? '' : ` · ${save.xp} / ${xpNeed(save.level)} XP`);
@@ -2157,6 +2202,7 @@ function frame(now) {
   const paused = modalOpen() && S.mode !== 'landed' && S.mode !== 'title';
   if (!paused) {
     S.walk = 0; updateMove(dt);
+    tickUhr(dt);
     updateHatch(dt);
     updateKormoran(dt); updateOtter(dt);
     if (S.mode === 'cast') updateCast(dt);
@@ -2429,4 +2475,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };

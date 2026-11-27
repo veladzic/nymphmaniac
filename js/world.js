@@ -504,7 +504,7 @@ void main(){ vDepth=aDepth; vSpeed=aSpeed; vFoam=aFoam; vBank=aBank; vec4 w=mode
 const WATER_FS = `
 precision highp float;
 uniform sampler2D uN,uSkyT,uRefl,uScene,uDepthT;
-uniform float uTime,uClear,uMurk,uFogNear,uFogFar,uSun,uRot,uGain,uFx,uNear,uFar,uNoRefl;
+uniform float uTime,uClear,uMurk,uFogNear,uFogFar,uSun,uRot,uGain,uFx,uNear,uFar,uNoRefl,uLit;
 uniform vec3 uWind;
 uniform vec3 uShallow,uDeep,uSkyTop,uSkyBot,uFog,uSunDir,uSunCol,uBankCol;
 uniform vec2 uInv; uniform vec4 uWader;
@@ -543,7 +543,7 @@ void main(){
   vec3 sky=texture2D(uSkyT,vec2(atan(R.z,R.x)*0.15915494+0.5+uRot, asin(clamp(max(R.y,0.04),0.,1.))*0.31830989+0.5)).rgb*uGain;
   float d=vDepth;
   vec3 body=mix(uShallow,uDeep,smoothstep(0.05,1.5,d));
-  body=mix(body,vec3(0.26,0.23,0.12),uMurk*0.65);
+  body=mix(body,vec3(0.26,0.23,0.12)*uLit,uMurk*0.65);   // die Truebung hat eine eigene, feste Farbe - auch sie muss nachts mit herunter, sonst leuchtet gerade das truebe Wasser am hellsten
   vec3 col; float a; float efoam=0.; vec3 refl;
   if(uFx>0.5){
     vec2 suv=gl_FragCoord.xy*uInv;
@@ -583,13 +583,13 @@ void main(){
   foam=max(foam,riffle*0.85);
   foam=max(foam,efoam*0.9);
   foam=max(foam,smoothstep(0.38,0.85,wk*1.1+(fine.b-0.5)*0.8)*0.85);
-  col=mix(col,vec3(0.93,0.96,0.97)*(0.55+0.45*uSun),foam); a=max(a,foam*0.95);
+  col=mix(col,vec3(0.93,0.96,0.97)*(0.55+0.45*uSun)*uLit,foam); a=max(a,foam*0.95);
   if(uFx<0.5) a*=smoothstep(0.0,0.06,d);
   // Wasserfall: wo die Flaeche ueber eine Stufe kippt, laufen weisse Straehnen in der Fallrichtung herab
   float fall=smoothstep(1.25,1.7,vFoam);
   if(fall>0.){
     float st=texture2D(uN,vec2(vW.x*0.5,vW.y*0.15+uTime*0.5)).r*0.6+texture2D(uN,vec2(vW.x*1.6,vW.y*0.4+uTime*0.85)).g*0.4;
-    vec3 fc=mix(body*0.95+vec3(0.06),vec3(0.95,0.97,0.98),smoothstep(0.36,0.66,st))*(0.6+0.4*uSun);
+    vec3 fc=mix(body*0.95+vec3(0.06),vec3(0.95,0.97,0.98)*uLit,smoothstep(0.36,0.66,st))*(0.6+0.4*uSun);
     col=mix(col,fc,fall); a=max(a,fall);
   }
   float ff=smoothstep(uFogNear,uFogFar,length(cameraPosition-vW));
@@ -628,11 +628,25 @@ void main(){
   #include <colorspace_fragment>
 }`;
 const SKY_FS = `
-uniform sampler2D uSky; uniform float uRot,uGain; uniform vec3 uFogC; varying vec3 vP;
+uniform sampler2D uSky; uniform float uRot,uGain,uNight,uTime; uniform vec3 uFogC,uMoonD; varying vec3 vP;
+float h31(vec3 p){ p=fract(p*0.3183099+vec3(0.71,0.113,0.419)); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void main(){
   vec3 d=normalize(vP);
   vec2 uv=vec2(atan(d.z,d.x)*0.15915494+0.5+uRot, asin(clamp(d.y,-1.,1.))*0.31830989+0.5);
   vec3 col=texture2D(uSky,uv).rgb*uGain;
+  // Nacht: Sterne und Mond kommen aus dem Shader, nicht aus einem Bild. Ein Gitter ueber
+  // der Blickrichtung, in jeder Zelle hoechstens ein Stern - das dreht sich beim Umsehen
+  // richtig mit und kostet keine Ladezeit. Das Himmelsbild darunter ist das des Abends,
+  // nur auf ein Zwoelftel heruntergedreht.
+  if(uNight>0.001){
+    vec3 g=d*150.0, c=floor(g), f=fract(g)-0.5;
+    float h=h31(c);
+    float s=smoothstep(0.981,1.0,h)*smoothstep(0.40,0.0,length(f));
+    col+=vec3(0.82,0.88,1.0)*s*(0.65+0.35*sin(uTime*1.7+h*63.0))*2.6*smoothstep(0.015,0.22,d.y)*uNight;
+    float md=dot(d,uMoonD);
+    col+=vec3(1.0,0.97,0.88)*smoothstep(0.99955,0.99985,md)*2.2*uNight;        // die Scheibe selbst
+    col+=vec3(0.46,0.56,0.82)*pow(max(md,0.0),160.0)*0.55*uNight;              // Hof darum
+  }
   col=mix(uFogC,col,smoothstep(-0.01,0.1,d.y));
   gl_FragColor=vec4(col,0.);
   #include <tonemapping_fragment>
@@ -770,16 +784,21 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+// Die Nacht hat kein eigenes Himmelsbild: Sie leiht sich das des Abends und dreht es
+// ueber gain auf ein Zwoelftel herunter - darueber legt der Shader Sterne und Mond. hor
+// ist dort schon die fertige, dunkle Horizontfarbe und wird nicht mehr mit gain verrechnet.
 const SKY = {
   mittag: { u: 0.5938, el: 0.847, hor: [0.6, 0.631, 0.706], mid: [0.424, 0.502, 0.671] },
   morgen: { u: 0.5996, el: 0.368, hor: [0.722, 0.765, 0.792], mid: [0.502, 0.608, 0.733] },
   abend: { u: 0.584, el: 0.319, hor: [0.647, 0.573, 0.627], mid: [0.651, 0.643, 0.757] },
   bedeckt: { u: 0.582, el: 0.393, hor: [0.529, 0.549, 0.588], mid: [0.643, 0.667, 0.714] },
+  nacht: { u: 0.584, el: 0.46, hor: [0.038, 0.049, 0.082], mid: [0.055, 0.07, 0.115], gain: 0.085, file: 'abend' },
 };
 
 const SUNS = {
   morgen: { dir: [0.55, 0.34, -0.76], cloud: 0.5 }, mittag: { dir: [-0.32, 0.86, -0.4], cloud: 0.44 },
   abend: { dir: [-0.68, 0.27, -0.68], cloud: 0.5 }, bedeckt: { dir: [-0.2, 0.9, -0.3], cloud: 0.9 },
+  nacht: { dir: [0.62, 0.46, -0.64], cloud: 0.35 },
 };
 
 export class World {
@@ -829,7 +848,12 @@ export class World {
     this.tex = { grass: load('grass_d.jpg', 1), grassN: load('grass_n.jpg'), peb: load('peb_d.jpg', 1), pebN: load('peb_n.jpg'), cliff: load('cliff_d.jpg', 1), cliffN: load('cliff_n.jpg'),
       rock: load('rock_d.jpg', 1), rockN: load('rock_n.jpg'), bark: load('bark_d.jpg', 1), barkN: load('bark_n.jpg'), tuft: loadA('tuft.png'), branch: loadA('branch.png'), leaf: loadA('leaf.png'), fern: loadA('fern.png'), reed: loadA('reed.png'), twig: twigTex() };
     this.skyTex = {};
-    this.skyU = { uSky: { value: null }, uRot: { value: 0 }, uGain: { value: 1.2 }, uFogC: { value: new THREE.Color() } };
+    // Nebel-, Sonnen- und Gischtfarbe liegen als dauerhafte Objekte hier, nicht als
+    // Kopien im Aufbau: Die Materialien zeigen darauf, also folgen sie von selbst, wenn
+    // die Uhr das Licht weiterdreht. Sonst haette ein Lichtwechsel die halbe Szene neu
+    // bauen muessen - und damit die Fische mit.
+    this.fogCol = new THREE.Color(); this.sunCol = new THREE.Color(); this.sprayCol = new THREE.Color(); this.fallCol = { value: new THREE.Color() }; this.mistCol = new THREE.Color();
+    this.skyU = { uSky: { value: null }, uRot: { value: 0 }, uGain: { value: 1.2 }, uFogC: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: this.timeU, uMoonD: { value: new THREE.Vector3(0, 1, 0) } };
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyU,
       vertexShader: 'varying vec3 vP; void main(){vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: SKY_FS,
@@ -844,7 +868,7 @@ export class World {
     this.fishGeos = {};
 
     this.waterU = {
-      uN: { value: this.noiseTex }, uSkyT: this.skyU.uSky, uRot: this.skyU.uRot, uGain: this.skyU.uGain, uTime: this.timeU, uWind: this.windU, uClear: { value: 0 }, uMurk: { value: 0 }, uSun: { value: 1 },
+      uN: { value: this.noiseTex }, uSkyT: this.skyU.uSky, uRot: this.skyU.uRot, uGain: this.skyU.uGain, uTime: this.timeU, uWind: this.windU, uClear: { value: 0 }, uMurk: { value: 0 }, uSun: { value: 1 }, uLit: { value: 1 },
       uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uSkyTop: { value: new THREE.Color() }, uSkyBot: { value: new THREE.Color() },
       uFog: { value: new THREE.Color() }, uFogNear: { value: 25 }, uFogFar: { value: 230 }, uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) }, uBankCol: { value: new THREE.Color() },
       uRefl: { value: null }, uScene: { value: null }, uDepthT: { value: null }, uFx: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1200 },
@@ -1567,6 +1591,78 @@ export class World {
     m.scale.setScalar(state === 'bite' ? 1.6 + Math.sin(this.timeU.value * 30) * 0.5 : 1);
   }
 
+  // Licht, Himmel und Nebel. Frueher stand das mitten im Aufbau des Reviers; seit die Uhr
+  // laeuft, muss es fuer sich stehen: Aus Abendlicht wird im Besuch Nacht, und dabei darf
+  // nichts neu gebaut werden, was Fische, Steine oder den eigenen Standpunkt vergessen
+  // wuerde. Alles hier sind Uniformen, Lichtstaerken und Farben, die an Ort und Stelle
+  // weitergedreht werden.
+  setLicht(rv, cond) {
+    rv = rv || this._rv; cond = cond || this._cond;
+    if (!rv || !cond) return;
+    this._rv = rv; this._cond = cond;
+    const tint = cond.light.tint, lid = cond.light.id;
+    const C = hex => { const c = new THREE.Color(hex); c.r *= tint[0]; c.g *= tint[1]; c.b *= tint[2]; return c; };
+    const sunK = cond.light.sun, overcast = lid === 'bedeckt', night = lid === 'nacht';
+    const aut = rv.season === 3, win = rv.season === 4;
+    const sd = SUNS[lid] || SUNS.mittag, sk = SKY[lid] || SKY.mittag, file = sk.file || lid;
+    const hl = Math.hypot(sd.dir[0], sd.dir[2]), ce = Math.cos(sk.el);
+    this.sunDir.set(sd.dir[0] / hl * ce, Math.sin(sk.el), sd.dir[2] / hl * ce).normalize();
+    // Nachts steht der Mond an der Stelle der Sonne: dasselbe gerichtete Licht, nur kalt,
+    // schwach und mit weicherem Schatten. Ein zweites Licht brauchte es dafuer nicht.
+    this.sunCol.setRGB(night ? 0.62 : 1, night ? 0.72 : lid === 'abend' ? 0.74 : lid === 'morgen' ? 0.84 : 0.96, night ? 1 : lid === 'abend' ? 0.52 : lid === 'morgen' ? 0.7 : 0.88);
+    this.sun.color.copy(this.sunCol); this.sun.intensity = overcast ? 0.8 : night ? 0.52 : 3.1 * sunK;
+    this.causticU.value = overcast ? 0.3 : night ? 0.12 : 1;   // bedeckt buendelt die Oberflaeche kaum noch Licht, der Mond so gut wie gar nicht
+    this.hemi.intensity = (overcast ? 1.1 : night ? 0.13 : 0.62 + 0.14 * sunK) * (this.envOn ? 1 : 2.6);
+    this.hemi.color.setRGB(sk.mid[0], sk.mid[1], sk.mid[2], THREE.SRGBColorSpace).lerp(new THREE.Color(1, 1, 1), night ? 0.12 : 0.45);
+    this.hemi.groundColor.copy(C(win ? 0xcfd8e4 : aut ? 0x7a6230 : 0x5a6a3c));
+    // Belichtung nach Lichtstimmung statt einem festen Wert fuer alles. Nachts etwas
+    // hoeher: Das Auge gewoehnt sich, und ein schwarzes Bild ist kein dunkles Bild.
+    this.renderer.toneMappingExposure = overcast ? 1.12 : night ? 1.5 : lid === 'mittag' ? 0.98 : 1.06;
+    this.skyU.uGain.value = sk.gain !== undefined ? sk.gain : 1.2;
+    this.skyU.uNight.value = night ? 1 : 0;
+    this.skyU.uMoonD.value.copy(this.sunDir);
+    if (!this.skyTex[file]) { const t = this.loader.load('assets/sky_' + file + '.jpg', () => this.applyEnv(file)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.skyTex[file] = t; }
+    this.envLid = file; this.applyEnv(file);
+    this.setEnvK(night ? 0.1 : overcast ? 1.15 : 0.85);
+    this.skyU.uSky.value = this.skyTex[file];
+    this.skyU.uRot.value = sk.u - (Math.atan2(this.sunDir.z, this.sunDir.x) / (Math.PI * 2) + 0.5);
+    this.fogCol.setRGB(sk.hor[0], sk.hor[1], sk.hor[2], THREE.SRGBColorSpace).multiplyScalar(night ? 1 : this.skyU.uGain.value);
+    this.skyU.uFogC.value.copy(this.fogCol);
+    this.scene.fog.color.copy(this.fogCol);
+    this.scene.fog.near = lid === 'morgen' ? 10 : 30; this.scene.fog.far = lid === 'morgen' ? 190 : night ? 150 : 330;
+    if (rv.fog) { this.scene.fog.near = rv.fog[0]; this.scene.fog.far = Math.min(rv.fog[1], night ? 150 : 1e4); }   // Revier mit eigenem, dichterem Nebel
+    // Grundzustand der Wolke: morgens und abends schwirrt etwas, im Winter nichts. Ein
+    // Schlupf hebelt das aus - er ist ja gerade das Ereignis, bei dem es schwaermt.
+    this.bugsBase = (lid === 'morgen' || lid === 'abend') && !win;
+    this.bugs.visible = this.bugsBase || !!this.hatchOn;
+    this.snowU.value = win ? 1 : 0;
+    this.snow.visible = win && lid !== 'mittag';
+    // Was nach dem Aufbau noch am Licht haengt: Wasser, Dunst, Sonnenstrahlen, Gischt.
+    const U = this.waterU;
+    U.uFog.value.copy(this.fogCol); U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far;
+    U.uSun.value = overcast ? 0.12 : night ? 0.45 : sunK; U.uSunCol.value.copy(this.sunCol);
+    // Das Wasser ist unbeleuchtete Geometrie - Sonne und Halbkugellicht gehen daran
+    // vorbei. Seine Farben und sein Schaum muessen deshalb von Hand mit der Tageszeit
+    // heruntergedreht werden, sonst leuchtet der Fluss um Mitternacht wie am Mittag; die
+    // Spiegelung macht das ueber uGain schon von selbst mit. uSun bleibt nachts hoch
+    // genug fuer die Mondstrasse - der helle Streifen ueber dem Wasser ist das Einzige,
+    // woran man im Dunkeln die Stroemung noch liest.
+    U.uLit.value = night ? 0.13 : 1;
+    const pal = rv.pal, wk = night ? 0.12 : 1;
+    U.uShallow.value.copy(C(pal.shallow)).multiplyScalar(wk);
+    U.uDeep.value.copy(C(pal.deep)).multiplyScalar(wk);
+    U.uSkyBot.value.copy(C(pal.skyBot)).multiplyScalar(wk);
+    U.uBankCol.value.copy(C(rv.cliff ? pal.rock : pal.grass)).multiplyScalar(0.32 * wk);
+    this.sprayCol.setRGB(1, 1, 1).lerp(this.sunCol, 0.25).multiplyScalar(overcast ? 0.75 : night ? 0.3 : 0.72 + 0.28 * Math.min(1, sunK));
+    this.fallCol.value.setRGB(1, 1, 1).lerp(this.sunCol, 0.3).multiplyScalar(overcast ? 0.7 : night ? 0.26 : 0.6 + 0.4 * Math.min(1, sunK));
+    this.rayK = overcast || night ? 0 : lid === 'morgen' ? 1.0 : lid === 'abend' ? 0.85 : 0.4;
+    if (this.pm) this.pm.rays.uniforms.uCol.value.copy(this.sunCol);
+    const mistK = lid === 'morgen' ? 1 : lid === 'abend' ? 0.45 : overcast ? 0.3 : night ? 0.5 : 0;
+    this.mistK = mistK;
+    this.mistCol.copy(this.fogCol).lerp(new THREE.Color(1, 1, 1), night ? 0.06 : 0.25);
+    if (this.mist) { this.mist.visible = this.hi && mistK > 0; for (const m of this.mist.children) m.material.uniforms.uOp.value = mistK * m.userData.mk; }
+  }
+
   buildRevier(rv, cond) {
     for (const c of [...this.env.children]) { this.env.remove(c); c.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
     this.fauna = null;   // die Tiere haengen in env und sind mit ihm gerade weggeraeumt
@@ -1582,39 +1678,9 @@ export class World {
     // Jahreszeit aus der Staffel: 3 ist Herbst, 4 Winter. Steht hier oben, weil schon das
     // Licht davon abhaengt - Schnee wirft anders zurueck als eine Wiese.
     const aut = rv.season === 3, win = rv.season === 4;
+    this._rv = rv; this._cond = cond;
+    this.setLicht(rv, cond);
 
-    // Licht & Himmel
-    const sd = SUNS[lid] || SUNS.mittag, sk = SKY[lid] || SKY.mittag;
-    const hl = Math.hypot(sd.dir[0], sd.dir[2]), ce = Math.cos(sk.el);
-    this.sunDir.set(sd.dir[0] / hl * ce, Math.sin(sk.el), sd.dir[2] / hl * ce).normalize();
-    const sunCol = new THREE.Color(1, lid === 'abend' ? 0.74 : lid === 'morgen' ? 0.84 : 0.96, lid === 'abend' ? 0.52 : lid === 'morgen' ? 0.7 : 0.88);
-    this.sun.color.copy(sunCol); this.sun.intensity = overcast ? 0.8 : 3.1 * sunK;
-    this.causticU.value = overcast ? 0.3 : 1;   // bedeckt buendelt die Oberflaeche kaum noch Licht
-    // Das Halbkugellicht stellte bisher den ganzen Himmel mit zwei Farben nach. Das macht
-    // jetzt die Umgebung aus dem Himmelsbild; geblieben ist der Anteil, den die Umgebung
-    // nicht kennt: das Licht, das vom Boden zurueckkommt.
-    this.hemi.intensity = (overcast ? 1.1 : 0.62 + 0.14 * sunK) * (this.envOn ? 1 : 2.6);
-    this.hemi.color.setRGB(sk.mid[0], sk.mid[1], sk.mid[2], THREE.SRGBColorSpace).lerp(new THREE.Color(1, 1, 1), 0.45);
-    // Was der Boden zurueckwirft, haengt davon ab, was dort liegt: Schnee wirft hell und
-    // kuehl zurueck, Herbstlaub warm, Wiese gruen.
-    this.hemi.groundColor.copy(C(win ? 0xcfd8e4 : aut ? 0x7a6230 : 0x5a6a3c));
-    // Belichtung nach Lichtstimmung statt einem festen Wert fuer alles
-    this.renderer.toneMappingExposure = overcast ? 1.12 : lid === 'mittag' ? 0.98 : 1.06;
-    if (!this.skyTex[lid]) { const t = this.loader.load('assets/sky_' + lid + '.jpg', () => this.applyEnv(lid)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.skyTex[lid] = t; }
-    this.envLid = lid; this.applyEnv(lid);
-    this.skyU.uSky.value = this.skyTex[lid];
-    this.skyU.uRot.value = sk.u - (Math.atan2(this.sunDir.z, this.sunDir.x) / (Math.PI * 2) + 0.5);
-    const fog = new THREE.Color().setRGB(sk.hor[0], sk.hor[1], sk.hor[2], THREE.SRGBColorSpace).multiplyScalar(this.skyU.uGain.value);
-    this.skyU.uFogC.value.copy(fog);
-    this.scene.fog.color.copy(fog);
-    this.scene.fog.near = lid === 'morgen' ? 10 : 30; this.scene.fog.far = lid === 'morgen' ? 190 : 330;
-    if (rv.fog) { this.scene.fog.near = rv.fog[0]; this.scene.fog.far = rv.fog[1]; }   // Revier mit eigenem, dichterem Nebel
-    // Grundzustand der Wolke: morgens und abends schwirrt etwas, im Winter nichts. Ein
-    // Schlupf hebelt das aus - er ist ja gerade das Ereignis, bei dem es schwaermt.
-    this.bugsBase = (lid === 'morgen' || lid === 'abend') && !win;
-    this.bugs.visible = this.bugsBase || !!this.hatchOn;
-    this.snowU.value = win ? 1 : 0;
-    this.snow.visible = win && lid !== 'mittag';
 
     // Gelände
     const NX = 124, NZ = 262, W = 96, Z0 = -150, Z1 = 72;
@@ -1735,29 +1801,28 @@ export class World {
     }
     wg.setAttribute('aDepth', new THREE.BufferAttribute(aD, 1)); wg.setAttribute('aSpeed', new THREE.BufferAttribute(aS, 1));
     wg.setAttribute('aFoam', new THREE.BufferAttribute(aF, 1)); wg.setAttribute('aBank', new THREE.BufferAttribute(aB, 1));
-    const U = this.waterU;
-    U.uShallow.value.copy(C(pal.shallow)); U.uDeep.value.copy(C(pal.deep)); U.uSkyBot.value.copy(C(pal.skyBot)); U.uFog.value.copy(fog);
-    U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far; U.uMurk.value = murk; U.uSun.value = overcast ? 0.12 : sunK; U.uSunCol.value.copy(sunCol);
-    U.uBankCol.value.copy(C(rv.cliff ? pal.rock : pal.grass)).multiplyScalar(0.32);
-    const water = new THREE.Mesh(wg, new THREE.ShaderMaterial({ uniforms: U, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false }));
+    this.waterU.uMurk.value = murk;
+    const water = new THREE.Mesh(wg, new THREE.ShaderMaterial({ uniforms: this.waterU, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false }));
     water.renderOrder = 2; this.env.add(water); this.water = water; this._needLayers = true;
     this._rsCool = 120; this._rsAcc = []; this._rsGood = 0;   // nach dem Aufbau erst einmal einschwingen lassen
 
-    // Dunst ueber dem Wasser: morgens dicht, abends und bei Bewoelkung ein Hauch
-    const mistK = lid === 'morgen' ? 1 : lid === 'abend' ? 0.45 : overcast ? 0.3 : 0;
-    this.mist = new THREE.Group(); this.mist.visible = this.hi; this.env.add(this.mist);
-    this.rayK = overcast ? 0 : lid === 'morgen' ? 1.0 : lid === 'abend' ? 0.85 : 0.4;
-    this.pm.rays.uniforms.uCol.value.copy(sunCol);
-    for (let L = 0; L < 3 && mistK > 0; L++) {
+    // Dunst ueber dem Wasser: morgens dicht, nachts ueber dem waermeren Wasser wieder,
+    // abends und bei Bewoelkung ein Hauch, mittags gar nicht. Die drei Lagen werden jetzt
+    // immer gebaut - sonst stuende man beim Lichtwechsel ohne sie da - und nur die
+    // Deckkraft folgt der Uhr.
+    this.mist = new THREE.Group(); this.env.add(this.mist);
+    for (let L = 0; L < 3; L++) {
       const y = 0.3 + L * 0.5, mg = new THREE.PlaneGeometry(rv.width + 24, Z1 - Z0, 20, 110).rotateX(-Math.PI / 2).translate(0, y, (Z0 + Z1) / 2);
       const mp = mg.attributes.position, aK = new Float32Array(mp.count);
       for (let i = 0; i < mp.count; i++) mp.setX(i, mp.getX(i) + river.cx(mp.getZ(i)));
       for (let i = 0; i < mp.count; i++) aK[i] = smooth(0.12, 0.5, -river.heightAt(mp.getX(i), mp.getZ(i)));   // nur ueber tieferem Wasser, sonst schneidet der Dunst Schilf und Ufer in Streifen
       mg.setAttribute('aK', new THREE.BufferAttribute(aK, 1));
-      const mm = new THREE.Mesh(mg, new THREE.ShaderMaterial({ uniforms: { uN: { value: this.noiseTex }, uTime: this.timeU, uCol: { value: fog.clone().lerp(new THREE.Color(1, 1, 1), 0.25) }, uOp: { value: mistK * (0.36 - L * 0.07) }, uOff: { value: L * 0.37 } },
+      const mm = new THREE.Mesh(mg, new THREE.ShaderMaterial({ uniforms: { uN: { value: this.noiseTex }, uTime: this.timeU, uCol: { value: this.mistCol }, uOp: { value: 0 }, uOff: { value: L * 0.37 } },
         vertexShader: MIST_VS, fragmentShader: MIST_FS, transparent: true, depthWrite: false }));
-      mm.renderOrder = 3 + L; mm.userData.air = true; this.mist.add(mm);
+      mm.renderOrder = 3 + L; mm.userData.air = true; mm.userData.mk = 0.36 - L * 0.07; this.mist.add(mm);
     }
+    this.mist.visible = this.hi && this.mistK > 0;
+    for (const m of this.mist.children) m.material.uniforms.uOp.value = this.mistK * m.userData.mk;
 
     // Felsen
     const rockMat = this.caustic(new THREE.MeshStandardMaterial({ color: C(pal.rock).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1.5), roughness: 0.95, vertexColors: true, map: this.tex.rock, normalMap: this.tex.rockN, normalScale: new THREE.Vector2(1.3, 1.3) }));
@@ -1797,8 +1862,7 @@ export class World {
       this.env.add(im);
     }
     // Wasserfaelle: Bloecke teilen die Kante in Rinnen, am Fuss liegt Sturzgeroell; Gischt steigt auf
-    const fogU = { uFog: { value: fog }, uFogNear: { value: this.scene.fog.near }, uFogFar: { value: this.scene.fog.far } };
-    const sprayCol = new THREE.Color(1, 1, 1).lerp(sunCol, 0.25).multiplyScalar(overcast ? 0.75 : 0.72 + 0.28 * Math.min(1, sunK));
+    const fogU = { uFog: { value: this.fogCol }, uFogNear: this.waterU.uFogNear, uFogFar: this.waterU.uFogFar };
     const spray = (list, op) => {   // list: [{x,y,z, w (Breite quer), dir (Flussrichtung des Sprungs: x,z), h}]
       const per = this.mobile ? 34 : 70, N = list.reduce((a, q) => a + Math.round(per * q.n), 0);
       const P = new Float32Array(N * 3), V = new Float32Array(N * 3), A = new Float32Array(N); let k = 0;
@@ -1808,7 +1872,7 @@ export class World {
         V[k * 3] = q.dx * out + (rnd() - 0.5) * 0.7; V[k * 3 + 1] = up; V[k * 3 + 2] = q.dz * out + (rnd() - 0.5) * 0.7; A[k] = rnd();
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aV', new THREE.BufferAttribute(V, 3)); g.setAttribute('aP', new THREE.BufferAttribute(A, 1));
-      const pts = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: this.timeU, uScale: { value: window.innerHeight * 0.95 }, uCol: { value: sprayCol }, uOp: { value: op }, ...fogU }, vertexShader: SPRAY_VS, fragmentShader: SPRAY_FS, transparent: true, depthWrite: false }));
+      const pts = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: this.timeU, uScale: { value: window.innerHeight * 0.95 }, uCol: { value: this.sprayCol }, uOp: { value: op }, ...fogU }, vertexShader: SPRAY_VS, fragmentShader: SPRAY_FS, transparent: true, depthWrite: false }));
       pts.frustumCulled = false; pts.renderOrder = 7; this.env.add(pts);
     };
     const sp = [];
@@ -1825,7 +1889,7 @@ export class World {
     }
     // seitliche Faelle
     this.fallSpots = [{ x: river.cx(river.falls[0].z), z: river.falls[0].z, k: clamp(0.5 + fallHk(river.falls[0].h), 0.5, 1.4) }];
-    const lightU = { value: new THREE.Color(1, 1, 1).lerp(sunCol, 0.3).multiplyScalar(overcast ? 0.7 : 0.6 + 0.4 * Math.min(1, sunK)) };
+    const lightU = this.fallCol;
     for (const sf of river.sideFalls) {
       const pos = [], uvs = [], fade = [], idx = []; let len = 0, px = 0, py = 0, pz = 0, n = 0, topY = 0, topX = 0;
       const hTop = Math.min(rv.bankMax * 0.8, 10), wob = rnd() * 6;
@@ -2044,7 +2108,6 @@ export class World {
     }
     veg.visible = this.hi; this.grass = veg; this.env.add(veg);
     // bedeckt streut der Himmel diffus und traegt mehr, pralle Sonne weniger
-    this.setEnvK(overcast ? 1.15 : 0.85);
     return river;
   }
 

@@ -162,7 +162,7 @@ Standplätze entstehen beim Aufbau eines Reviers aus dem Flussmodell (`js/river.
 | Kante | an der Strömungsnaht neben einem Stein | |
 | Rinne | links oder rechts der Stromrinne, alle 6 m | die Rinne liegt in der Außenkurve |
 
-Pro Stein gibt es genau einen Platz (Tasche, Kissen oder Kante, zufällig gewichtet 30 / 32 / 38 %). Beim Betreten eines Reviers wird das 1,4-Fache des Revierwerts `fishN` besetzt (13 bis 17 Fische, höchstens so viele wie Plätze). Die Plätze werden dafür der Länge nach in gleich viele Abschnitte geteilt und in jedem genau einer zufällig besetzt, damit keine Teilstrecke leer bleibt. Zusätzlich stehen an jeder Art von Standplatz mindestens zwei Fische (soweit es so viele Plätze gibt), damit Standplatz-Aufgaben bei jedem Besuch lösbar sind. Verlangt eine offene Aufgabe ein bestimmtes Licht (Moorbach: Morgennebel oder Abendlicht), herrscht es bei jedem Besuch, bis sie erfüllt ist. Art und Länge werden pro Fisch gewürfelt: die Art nach den Gewichten des Reviers, die Länge zwischen Mindest- und Höchstmaß der Art, kleine Fische deutlich häufiger als große.
+Pro Stein gibt es genau einen Platz (Tasche, Kissen oder Kante, zufällig gewichtet 30 / 32 / 38 %). Beim Betreten eines Reviers wird das 1,4-Fache des Revierwerts `fishN` besetzt (13 bis 17 Fische, höchstens so viele wie Plätze). Die Plätze werden dafür der Länge nach in gleich viele Abschnitte geteilt und in jedem genau einer zufällig besetzt, damit keine Teilstrecke leer bleibt. Zusätzlich stehen an jeder Art von Standplatz mindestens zwei Fische (soweit es so viele Plätze gibt), damit Standplatz-Aufgaben bei jedem Besuch lösbar sind. Verlangt eine offene Aufgabe ein bestimmtes Licht (Moorbach: Morgennebel oder Abendlicht), kommt man zu der Stunde an, zu der es herrscht, bis sie erfüllt ist (siehe „Die Uhr“). Art und Länge werden pro Fisch gewürfelt: die Art nach den Gewichten des Reviers, die Länge zwischen Mindest- und Höchstmaß der Art, kleine Fische deutlich häufiger als große.
 
 Ein gefangener Fisch kommt nach 100 Sekunden am selben Platz wieder, sobald du mehr als 7 m entfernt bist. Der Alte im Smaragdgumpen erscheint erst, wenn dort die ersten beiden Aufgaben erfüllt sind, und steht immer am tiefsten Punkt.
 
@@ -280,6 +280,62 @@ Mit **Wurfhilfe** hält der Angler von selbst in den Wind – sie nimmt einem ja
 
 Der Zufall bleibt die Hauptsache, die Windseite gibt nur den Ausschlag – sonst wäre es eine Regel statt eines Hinweises. Dazu wartet ein Fisch im Lee kürzer, bis er das nächste Mal hochkommt, einer auf der Luvseite länger. Beides gilt nur im Schlupf: Ohne schwimmende Insekten hat die Windseite nichts zu sagen.
 
+### Die Uhr
+
+Licht war bisher ein Wurf: Bei jedem Besuch kam eine von vier Stimmungen heraus, und die blieb, bis man wieder ging. Jetzt wird nicht mehr das Licht gewürfelt, sondern die **Ankunftszeit** – und danach läuft die Uhr weiter. Wer um 19:30 ans Wasser kommt, sieht es von selbst Nacht werden.
+
+Die Uhr steht **oben links** in der Zustandszeile, vor der Windrose. Feste Ziffernbreite, damit die Zeile beim Weiterlaufen nicht zuckt.
+
+**Eine wirkliche Minute sind zwanzig im Spiel** – eine Spielstunde dauert also drei Minuten am Stück, ein ganzer Tag 72. Langsamer, und man erlebt den Wechsel nie; schneller, und das Licht flackert einem im Besuch davon. Gemessen ab Ankunft um 19:30 im Frühling: nach 6 Minuten ist es Nacht, nach 30 wird es hell, nach 39 ist Mittag.
+
+Auf- und Untergang hängen an der **Jahreszeit** (der Staffel des Reviers):
+
+| Jahreszeit | Sonnenaufgang | Sonnenuntergang | Nacht dauert |
+|---|---|---|---|
+| Frühling (1) | 06:10 | 20:20 | 7 h 50 |
+| Sommer (2) | 05:20 | 21:30 | 6 h 05 |
+| Herbst (3) | 07:20 | 18:40 | 11 h 20 |
+| Winter (4) | 08:00 | 16:40 | 13 h 35 |
+
+Daraus ergibt sich die Stimmung, ohne eigene Regel: Die Dämmerung zählt noch zum Morgen bzw. Abend – 45 Minuten vor Sonnenaufgang fängt der Morgennebel an, 60 Minuten nach Untergang ist es Nacht.
+
+```
+Stunde  0 1 2 3 4 5 6 7 8 9 . . . . . . . . . . . . . 23
+Frühling n n n n n n M M M t t t t t t t t t a a a a n n
+Sommer   n n n n n M M M t t t t t t t t t t t t a a a n
+Herbst   n n n n n n n M M M t t t t t t t a a a n n n n
+Winter   n n n n n n n n M M M t t t t a a a n n n n n n
+                M = Morgennebel · t = Mittag · a = Abend · n = Nacht
+```
+
+Im Winter ist es also dreizehneinhalb Stunden dunkel und im Sommer sechs – das verschiebt von selbst, wie oft man im Winterzug in die Nacht hineinfischt und wie selten an der Quelle.
+
+**Bewölkung ist Wetter, keine Tageszeit.** Sie wird weiter gewürfelt (26 %) und legt sich bei Tag über die Stimmung; nachts gilt sie nicht, zwei Dunkelheiten wären eine zu viel.
+
+Gewürfelt wird die Ankunft mit 28 % Morgen, 27 % Mittag, 27 % Abend und **18 % Nacht**. Die Nacht ist das Besondere; wer nur eine Stunde Zeit hat, soll nicht jedes zweite Mal im Dunkeln stehen.
+
+Verlangt eine offene **Aufgabe** oder das Revier selbst eine Stimmung (die Nebelstrecke steht auf Morgennebel, „Fange 2 Fische im Morgennebel oder Abendlicht"), kommt man zu der Stunde an, zu der sie herrscht – und zwar im ersten Viertel des Fensters, damit sie nicht gleich wieder kippt. Bewölkung fällt dabei aus, sie würde das verlangte Licht überdecken. Über 128 000 Proben trifft die Ankunftszeit in allen vier Jahreszeiten genau die gewünschte Stimmung; die erste Fassung verfehlte sie in 0,36 % der Fälle, immer um dieselbe Minute – der Rand des Fensters zählt noch zur Stimmung davor.
+
+### Die Nacht
+
+Nachts schlüpft fast so viel wie am Abend (Gewicht 1,25 gegen 1,35 – die Dämmerung bleibt die beste Stunde, die Nacht ist die zweitbeste): Die großen Köcherfliegen warten auf die Dunkelheit. Die Singvögel schweigen; statt ihrer ruft alle 14 bis 40 Sekunden ein **Kauz** in zwei Silben oder eine **Unke** vom flachen Ufer. Sonnenstrahlen gibt es keine, dafür liegt wieder Dunst über dem Wasser, das wärmer ist als die Luft.
+
+**Sterne und Mond kommen aus dem Shader, nicht aus einem Bild.** Ein Gitter über der Blickrichtung, in jeder Zelle höchstens ein Stern, dazu ein Flackern aus der Zellennummer – das dreht sich beim Umsehen richtig mit und kostet keine Ladezeit. Darunter liegt das Himmelsbild des Abends, auf ein Zwölftel heruntergedreht (`gain` 0,085); ein eigenes Nachtbild braucht es dafür nicht. Der Mond steht an der Stelle der Sonne: dasselbe gerichtete Licht, nur kalt und schwach (0,52 statt 3,1), mit derselben Mondstraße auf dem Wasser, die der Spiegelglanz ohnehin schon rechnet.
+
+**Das Wasser ist unbeleuchtete Geometrie** – Sonne und Halbkugellicht gehen daran vorbei. Seine Farben müssen deshalb von Hand mit der Tageszeit heruntergedreht werden, sonst leuchtet der Fluss um Mitternacht wie am Mittag. Gemessen als mittlere Helligkeit der Wasserfläche (0–255):
+
+| | glasklar | leicht angetrübt | trüb |
+|---|---|---|---|
+| Mittag | 140,5 | – | 142,3 |
+| Nacht, erste Fassung | 28,0 | 55,7 | 83,4 |
+| Nacht, jetzt | 25,4 | 31,2 | 32,8 |
+
+Die erste Fassung hatte genau eine Stelle übersehen: Die Trübung hat im Shader eine eigene, feste Farbe (`vec3(0.26, 0.23, 0.12)`), die mit nichts verrechnet wurde. Dadurch war gerade das trübe Wasser nachts dreimal so hell wie das klare – ein brauner, leuchtender Fluss unter einem schwarzen Himmel.
+
+**Umgebaut, damit das Licht mitten im Besuch wechseln kann:** Lichtstärken, Himmel, Nebel und Wasserfarben standen bisher mitten im Aufbau des Reviers. Sie stehen jetzt für sich (`World.setLicht`), und Nebel-, Sonnen- und Gischtfarbe sind dauerhafte Objekte, auf die die Materialien zeigen – so folgen sie von selbst. Beim Lichtwechsel wird nichts neu gebaut: Nachgemessen stehen nach einem vollen Tag-Nacht-Durchlauf dieselben 15 Fische an denselben Plätzen. Die Dunstlagen werden jetzt immer gebaut und nur in der Deckkraft geführt; sonst stünde man ohne sie da, wenn aus der Nacht der Morgen wird.
+
+Gemessen kostet die Nacht nichts: 7,02 ms je Bild gegen 6,68 am Mittag und 8,13 im Morgennebel.
+
 ### Steigen: Nymphe oder Trockenfliege
 
 Gestiegen wird erst, wenn die Trockenfliegen-Rute freigeschaltet ist (ab Staffel 2). Vorher bleiben alle Fische am Grund.
@@ -305,9 +361,9 @@ Für ein paar Minuten steigt **eine** Insektenart aus dem Wasser auf, die Fische
 
 **Wann:** gewürfelt wird fortlaufend, mit einer mittleren Wartezeit von 190 s geteilt durch das Gewicht der Tageszeit und der Art.
 
-| | Abendlicht | Morgennebel | bedeckt | Mittagssonne |
-|---|---|---|---|---|
-| Gewicht | 1,35 | 1,0 | 0,85 | 0,3 |
+| | Abendlicht | Nacht | Morgennebel | bedeckt | Mittagssonne |
+|---|---|---|---|---|---|
+| Gewicht | 1,35 | 1,25 | 1,0 | 0,85 | 0,3 |
 
 Dazu kommt die Art: Köcherfliegen 1,1, Eintagsfliegen 1,0, Steinfliegen 0,65. Am Abend schlüpft also im Mittel alle zweieinhalb Minuten etwas, in der prallen Mittagssonne alle zehn. Ein Schlupf dauert **95 bis 180 s**, danach vergehen 70 bis 140 s, bis überhaupt wieder gewürfelt wird. Im Winter schlüpft nichts.
 
@@ -369,7 +425,7 @@ Sind die Bedingungen erfüllt, beißt der Fisch pro Sekunde mit der Wahrscheinli
 | Grundrate | Euro 1,5 · Indikator 1,35 · Trockenfliege 2,2 |
 | Passung | siehe unten, 0,12 bis 1,6 |
 | Driftgüte | 1,0 bei sauberer Drift, bis 0,1 bei starkem Zug. Euro: auch lose Schnur zählt als schlecht. Indikator und Trockenfliege: nur Zug zählt; beim Indikator mal dessen Driftwert (0,86 bis 1,0) |
-| Lichtaktivität | Morgennebel 1,2 · Mittagssonne 0,8 · Abendlicht 1,25 · bedeckt 1,1 |
+| Lichtaktivität | Morgennebel 1,2 · Mittagssonne 0,8 · Abendlicht 1,25 · bedeckt 1,1 · Nacht 0,9 |
 | Vorfachfaktor | 0,18 mm: 0,58 · 0,16 mm: 0,72 · 0,14 mm: 0,9 · 0,12 mm: 1,06 · 0,10 mm: 1,2; bei scheuen Arten stärker, bei trübem Wasser schwächer gewichtet |
 | Scheu | Regenbogen 0,3 · Saibling 0,4 · Bachforelle 0,5 · Barbe 0,6 · Huchen 0,7 · Seeforelle 0,75 · Marmorata 0,8 · Äsche 0,85 |
 
@@ -758,6 +814,7 @@ Die **Belichtung** folgt der Lichtstimmung statt einem festen Wert für alles:
 | Morgennebel | 2,79 | 0,75 | 1,06 |
 | Abendlicht | 2,79 | 0,75 | 1,06 |
 | bedeckt | 0,80 | 1,10 | 1,12 |
+| Nacht | 0,52 | 0,13 | 1,50 |
 
 **Ehrlich zum Ergebnis:** Der Sprung ist kleiner, als er sein müsste, und der Grund steht im Code – fast alles hat `roughness: 1`. Bei vollständig matten Flächen liefert eine Umgebungskarte kaum mehr als das Halbkugellicht, das sie ersetzt. Sichtbar wird sie dort, wo etwas glänzt. Deshalb kamen zwei Dinge dazu, die mehr bringen als die Umgebungskarte selbst:
 
@@ -809,7 +866,7 @@ Ereignisse klingen dort, wo sie geschehen: der Ring eines steigenden Fischs (bis
 
 Die Rollenbremse ist eine Klickschleife: 20 Klicks je Sekunde liegen im Puffer, die Abspielrate macht daraus 3 bis 60 und hebt dabei die Tonhöhe mit – wie eine echte Bremse. Die Rate folgt der Geschwindigkeit, mit der `F.dist` wächst: läuft Schnur ab, kreischt sie; kurbelst du ein, klickt es langsam.
 
-Vogelstimmen richten sich nach dem Licht: Morgennebel alle 3,5 s, Abendlicht 4,5 s, Mittagssonne 11 s, bedeckt 16 s.
+Vogelstimmen richten sich nach dem Licht: Morgennebel alle 3,5 s, Abendlicht 4,5 s, Mittagssonne 11 s, bedeckt 16 s. Nachts schweigen sie; statt ihrer ruft alle 14 bis 40 s ein Kauz in zwei Silben (430 bis 520 Hz, die zweite Silbe 0,62 s später und etwas tiefer) oder dreimal kurz eine Unke.
 
 Alle vier Dauerstimmen hängen an einem gemeinsamen Regler (`AMB` in `js/audio.js`, steht auf 0,2). Die Zahlen in `setField` beschreiben nur das Verhältnis untereinander – wie laut der Fluss insgesamt steht, hängt allein an dieser einen Zahl. Sie steht bewusst tief: ein Fluss rauscht sonst lauter als alles, was man hören will. Zum Abstimmen geht in der Konsole `__nm.sfx.setAmb(0.3)` ohne Neuladen.
 

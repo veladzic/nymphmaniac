@@ -119,7 +119,59 @@ export const LIGHTS = [
   { id: 'mittag', name: 'Mittagssonne', act: 0.8, tint: [1, 1, 1], sun: 1.15 },
   { id: 'abend', name: 'Abendlicht', act: 1.25, tint: [1.0, 0.88, 0.74], sun: 0.9 },
   { id: 'bedeckt', name: 'bedeckt', act: 1.1, tint: [0.82, 0.85, 0.88], sun: 0.65 },
+  { id: 'nacht', name: 'Nacht', act: 0.9, tint: [0.70, 0.76, 0.95], sun: 0.16 },
 ];
+
+// ---------- Die Uhr ----------
+// Das Licht wird nicht mehr gewuerfelt, es folgt der Uhrzeit. Gewuerfelt wird nur noch,
+// wann man ankommt - und ob es bedeckt ist, denn Bewoelkung ist Wetter und keine
+// Tageszeit. Danach laeuft die Uhr weiter, und aus Abendlicht wird von selbst Nacht.
+//
+// Auf- und Untergang je Jahreszeit, in Minuten seit Mitternacht. Die Staffel des Reviers
+// ist die Jahreszeit: 1 Fruehling, 2 Sommer, 3 Herbst, 4 Winter. Im Winter ist es
+// dreizehn Stunden dunkel, im Sommer sechs - das verschiebt, wie oft man ueberhaupt in
+// die Nacht hineinfischt, ganz ohne eigene Regel.
+export const SONNE = {
+  1: { auf: 6 * 60 + 10, unter: 20 * 60 + 20 },
+  2: { auf: 5 * 60 + 20, unter: 21 * 60 + 30 },
+  3: { auf: 7 * 60 + 20, unter: 18 * 60 + 40 },
+  4: { auf: 8 * 60, unter: 16 * 60 + 40 },
+};
+export const sonne = season => SONNE[season] || SONNE[2];
+// Wie schnell die Uhr geht: eine wirkliche Minute sind zwanzig im Spiel, eine Stunde im
+// Spiel also drei Minuten am Stueck. Langsamer, und man erlebt den Wechsel nie;
+// schneller, und das Licht flackert einem im Besuch davon.
+export const UHR_TEMPO = 20;
+export const uhrText = min => {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  return String((m / 60) | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+};
+// Welche Lichtstimmung die Uhr ergibt. Die Daemmerung zaehlt noch zum Morgen bzw. Abend:
+// 45 Minuten vor Sonnenaufgang faengt der Morgennebel an, 60 Minuten nach Untergang ist
+// es Nacht. 'bedeckt' steht hier nicht - das legt das Wetter darueber.
+export function lichtVonUhr(min, season) {
+  const s = sonne(season), m = ((Math.round(min) % 1440) + 1440) % 1440;
+  if (m < s.auf - 45 || m > s.unter + 60) return 'nacht';
+  if (m < s.auf + 150) return 'morgen';
+  if (m > s.unter - 150) return 'abend';
+  return 'mittag';
+}
+// Die Gegenrichtung: eine Ankunftszeit, bei der das gewuenschte Licht herrscht. Nicht am
+// Rand des Fensters, sondern im ersten Drittel - wer im Abendlicht ankommt, soll auch ein
+// Weilchen Abendlicht haben, bevor es kippt.
+export function uhrFuerLicht(id, season, frueh) {
+  const s = sonne(season), r = frueh ? Math.random() * 0.25 : Math.random();
+  if (id === 'morgen') return s.auf - 45 + r * 120;
+  if (id === 'abend') return s.unter - 149 + r * 109;          // eine Minute hinein: der Rand selbst zaehlt noch zum Mittag
+  if (id === 'mittag') return s.auf + 150 + r * Math.max(30, (s.unter - 150) - (s.auf + 150) - 40);
+  const nachtLang = (s.auf - 45 - (s.unter + 60) + 1440) % 1440;     // ueber Mitternacht hinweg
+  return s.unter + 61 + r * Math.max(30, nachtLang - 61);      // desgleichen: der Rand zaehlt noch zum Abend
+}
+// Womit man rechnen muss, wenn nichts vorgegeben ist. Die Nacht kommt seltener als die
+// drei Tagstimmungen: Sie ist das Besondere, und wer nur eine Stunde Zeit hat, soll nicht
+// jedes zweite Mal im Dunkeln stehen.
+export const LICHT_W = [['morgen', 0.28], ['mittag', 0.27], ['abend', 0.27], ['nacht', 0.18]];
+export const BEDECKT_P = 0.26;
 
 // Wind: die dritte Bedingung neben Wasser und Licht - und die einzige, die den Wurf
 // selbst anfasst. v ist die Staerke von 0 bis 1, boe der Anteil, der in Stoessen kommt

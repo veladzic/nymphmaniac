@@ -175,17 +175,35 @@ export class Sfx {
     this._birds(t);
   }
 
-  // Vogelstimmen: in Morgen und Abend dicht, mittags vereinzelt, bei bedecktem Himmel still
+  // Vogelstimmen: in Morgen und Abend dicht, mittags vereinzelt, bei bedecktem Himmel
+  // still - und nachts gar nicht. Singvoegel schlafen; was dann ruft, ruft anders.
   _birds(t) {
     if (!this._birdT) { this._birdT = t + 3; return; }
     if (t < this._birdT) return;
     const l = this._light;
+    if (l === 'nacht') return this._nachtruf(t);
     const every = l === 'morgen' ? 3.5 : l === 'abend' ? 4.5 : l === 'mittag' ? 11 : 16;
     this._birdT = t + every * (0.5 + Math.random());
     const pan = Math.random() * 2 - 1, f0 = 2100 + Math.random() * 2300, n = 2 + ((Math.random() * 3) | 0);
     for (let i = 0; i < n; i++) {
       const f = f0 * (0.86 + Math.random() * 0.3);
       this.tone(f, f * (1.12 + Math.random() * 0.3), 0.055 + Math.random() * 0.05, 0.035, 'sine', i * (0.07 + Math.random() * 0.06), pan);
+    }
+  }
+
+  // Die Nacht hat zwei Stimmen: den Kauz, der in zwei Silben ruft und lange schweigt,
+  // und den Unkenruf vom flachen Ufer. Beide sind leise - sie sollen den Fluss nicht
+  // uebertoenen, sondern sagen, dass man allein ist.
+  _nachtruf(t) {
+    this._birdT = t + 14 + Math.random() * 26;
+    const pan = Math.random() * 2 - 1;
+    if (Math.random() < 0.62) {
+      const f = 430 + Math.random() * 90;                     // Kauz: huu-huhuu
+      this.tone(f, f * 0.88, 0.34, 0.03, 'sine', 0, pan);
+      this.tone(f * 0.97, f * 0.86, 0.42, 0.026, 'sine', 0.62, pan);
+    } else {
+      const f = 620 + Math.random() * 120;                    // Unke: ein kurzer, runder Ton
+      for (let i = 0; i < 3; i++) this.tone(f, f * 0.95, 0.18, 0.018, 'sine', i * 0.5, pan);
     }
   }
 

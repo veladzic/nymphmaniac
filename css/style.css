@@ -18,6 +18,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; touch-action
 #revierInfo { background: var(--panel); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 12px; padding: 7px 11px 8px; min-width: 0; max-width: 56vw; }
 #rvName { display: block; font-size: 14px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #rvLine { display: flex; align-items: center; gap: 5px; min-width: 0; }
+/* Die Uhr. Sie steht vor der Windrose, weil sie seit dem Tageslauf die Zeile anfuehrt:
+   Was fuer ein Licht herrscht, steht rechts daneben - abzulesen ist es aber hier. Feste
+   Ziffernbreite, damit die Zeile beim Weiterlaufen nicht zuckt. */
+#uhr { flex: 0 0 auto; font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: .03em; opacity: .92; }
 #rvCond { display: block; font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Windrose: so klein, dass sie in die Zustandszeile passt. Der Pfeil zeigt, wohin es
    weht - und zwar im Bild, nicht auf der Karte: Er dreht sich mit dem Blick mit, damit
