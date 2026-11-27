@@ -94,6 +94,9 @@ export class Sfx {
     return { s, g };
   }
 
+  // Wie stark und wie boeig es im Revier weht. Wird beim Betreten gesetzt und bleibt,
+  // bis das naechste Revier kommt.
+  setWind(v, boe) { this._wind = { v: v || 0, boe: boe || 0 }; }
   setOn(v) { this.on = v; if (this.master) this.master.gain.value = v ? this.vol : 0; }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = this.on ? v : 0; }
   // nur zum Abstimmen: in der Konsole __nm.sfx.setAmb(0.3) probiert den Flusspegel ohne Neuladen
@@ -158,9 +161,16 @@ export class Sfx {
     const fa = this._aim(o.falls || [], 20);
     this._set(this.vFall, 0.6 * fa.g / (fa.g + 0.55), fa.pan, 520 + 380 * fa.g / (fa.g + 0.8));
 
-    // Wind: Grundzug plus langsame Boeen
+    // Wind: Grundzug plus langsame Boeen. Darueber liegt der Wind des Reviers - ein
+    // Wind, den man nicht hoert, ist ein halber Wind: Man sieht die Kronen gehen und
+    // haelt es fuer Grafik. Die Boe laeuft schneller, je boeiger es steht, und sie hebt
+    // nicht nur den Pegel, sondern auch die Filterfrequenz: Starker Wind pfeift, er
+    // rauscht nicht nur lauter.
     const gust = 0.5 + 0.5 * Math.sin(t * 0.21) * Math.sin(t * 0.073);
-    this.vWind.g.gain.setTargetAtTime(0.012 + gust * 0.03, t, 1.2);
+    const W = this._wind || { v: 0, boe: 0 };
+    const boe = 0.5 + 0.5 * Math.sin(t * (0.28 + W.boe * 0.5) + 1.3) * Math.sin(t * 0.11 + 0.7);
+    this.vWind.g.gain.setTargetAtTime(0.012 + gust * 0.03 + W.v * (0.035 + 0.075 * boe), t, W.v > 0.5 ? 0.6 : 1.2);
+    this.vWind.f.frequency.setTargetAtTime(this.vWind.base * (1 + W.v * (0.5 + 0.6 * boe)), t, 0.7);
 
     this._birds(t);
   }

@@ -322,7 +322,23 @@ function windWuerfeln(rv) {
 function applyWind() {
   const w = cond && cond.wind;
   world.setWind(w ? w.wx : 0, w ? w.wz : 0, w ? w.v : 0);
+  sfx.setWind(w ? w.v : 0, w ? w.boe : 0);
 }
+// Welche Uferseite im Lee liegt. Der Fluss laeuft in z, also entscheidet der x-Anteil
+// des Windes: Dorthin treibt, was auf dem Wasser liegt - die Schlupfwolke steht schon
+// dort (world.update), und dort stehen dann auch die Ringe. 1 heisst im Lee, -1 heisst
+// auf der Luvseite, dazwischen liegt die Strommitte und der schwache Wind.
+function leeLage(f) {
+  const w = cond && cond.wind;
+  if (!w || !w.v || !river) return 0;
+  const quer = w.wx * w.v;                                  // Seitenanteil des Windes
+  if (Math.abs(quer) < 0.2) return 0;
+  const seite = river.off(f.x, f.z) / Math.max(0.5, river.halfW);   // -1 .. 1 ueber die Breite
+  return clamp(seite * quer * 1.6, -1, 1);
+}
+// Wie lange ein Fisch noch wartet, bis er oben ist: im Lee kuerzer, auf der Luvseite
+// laenger. Nur im Schlupf - ohne schwimmende Insekten hat die Windseite nichts zu sagen.
+const leeWarten = f => (cond && cond.hatch ? 1 - leeLage(f) * 0.45 : 1);
 // Weite: mit dem Wind traegt der Wurf weiter, gegen ihn faellt die Schnur zusammen.
 function windWeit(ux, uz) {
   const w = cond && cond.wind;
@@ -372,7 +388,12 @@ function startHatch(ins) {
   // Oberflaeche holt, nimmt dem Spiel die Haelfte seiner Aufgaben - in der ersten
   // Fassung stiegen 11 von 11 statt 5, und am Grund stand nichts mehr.
   const kann = fish.filter(f => f.riser), unten = kann.filter(f => !f.rise);
-  for (let i = unten.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = unten[i]; unten[i] = unten[j]; unten[j] = t; }
+  // Welche hochkommen, ist nicht ganz dem Zufall ueberlassen: Bei Querwind treibt die
+  // Wolke ans Leeufer, und dort steht dann auch das Fressen. Der Zufall bleibt die
+  // Hauptsache, die Windseite gibt den Ausschlag - sonst waere es eine Regel statt
+  // eines Hinweises.
+  for (const f of unten) f._lee = Math.random() + leeLage(f) * 0.32;
+  unten.sort((a, b) => b._lee - a._lee);
   const dazu = Math.min(unten.length, Math.max(1, Math.round(kann.length * 0.2)));
   for (const f of unten.slice(0, dazu)) f.riseT = Math.min(f.riseT, 1 + Math.random() * 9);
   // Diese Zahl ist zugleich die Obergrenze fuer den ganzen Schlupf. Ohne sie fuellt
@@ -2175,7 +2196,7 @@ function frame(now) {
         if (f.riseT <= 0) {
           // Im Schlupf nur bis zur Obergrenze hochlassen - nach unten immer
           if (cond.hatch && !f.rise && rising() >= cond.hatch.max) f.riseT = 20 + Math.random() * 50;
-          else { f.rise = !f.rise; f.riseT = f.rise ? 150 + Math.random() * 150 : (200 + Math.random() * 200) / cond.light.act; f.ringT = 0.6; }
+          else { f.rise = !f.rise; f.riseT = f.rise ? 150 + Math.random() * 150 : (200 + Math.random() * 200) / cond.light.act * leeWarten(f); f.ringT = 0.6; }
           if (f.rise && !S.riseHint && !isDry() && S.mode === 'idle' && save.tut >= 4 && Math.hypot(f.x - S.px, f.z - S.pz) < 13) { S.riseHint = true; toast(T("Ein Fisch steigt! Steigende Fische nehmen nur die Trockenfliege – wechsle im Rig die Rute."), 5200); }
         }
         if (f.rise) {
@@ -2408,4 +2429,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, windWuerfeln, applyWind, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };

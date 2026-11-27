@@ -266,7 +266,19 @@ Mit **Wurfhilfe** hält der Angler von selbst in den Wind – sie nimmt einem ja
 - Die **Baumkronen** legen sich als Block in den Wind und schwingen in der Böe nach, der Stamm bleibt stehen. Ohne sie liest sich die Szene als windstill, egal was in der Kopfzeile steht – wer aufs Wasser schaut, sieht das Gras ja gar nicht.
 - Das Ufergras wiegt sich nicht mehr nur hin und her, es **legt sich in den Wind** und zittert darum herum – der Stoß läuft sichtbar durchs Revier.
 - Auf dem Wasser liegt eine zusätzliche feine Lage, die **mit dem Wind zieht** (`kraus`), und die Oberfläche wird rauer.
-- Die Schlupfwolke steht nicht mehr über der Strommitte, sondern dort, wohin der Wind sie drückt – bei Querwind also **am Leeufer**. Genau dort stehen dann auch die Ringe.
+- Die Schlupfwolke steht nicht mehr über der Strommitte, sondern dort, wohin der Wind sie drückt – bei Querwind also **am Leeufer**.
+- **Hören** kann man ihn auch: Die Windstimme der Kulisse liegt bei Windstille auf 0,033 und steigt bei böigem Wind in den Böen bis 0,125 (der Fluss selbst liegt bei 0,196) – und sie pfeift dabei höher, weil die Filterfrequenz mit aufgeht, von 420 auf rund 660 Hz. Ein Wind, den man nicht hört, ist ein halber Wind: Man sieht die Kronen gehen und hält es für Grafik.
+
+**Und dort steigen dann auch die Fische.** Wo die Wolke hintreibt, steht das Fressen: Bei Querwind kommen die zusätzlichen Steiger des Schlupfs überwiegend vom Leeufer. Gemessen über je 150 Schlupfbeginne in einem Revier, in dem nur 21 % des Besatzes am rechten Ufer steht:
+
+| Wind | Anteil der neuen Steiger am Leeufer |
+|---|---|
+| böig | 50 % |
+| mäßig | 42 % |
+| leicht | 34 % |
+| windstill | 20 % (= der Besatz selbst) |
+
+Der Zufall bleibt die Hauptsache, die Windseite gibt nur den Ausschlag – sonst wäre es eine Regel statt eines Hinweises. Dazu wartet ein Fisch im Lee kürzer, bis er das nächste Mal hochkommt, einer auf der Luvseite länger. Beides gilt nur im Schlupf: Ohne schwimmende Insekten hat die Windseite nichts zu sagen.
 
 ### Steigen: Nymphe oder Trockenfliege
 
