@@ -231,7 +231,7 @@ Die Einstellung **Wurfhilfe** stellt das alte Verhalten wieder her – die Flieg
 
 ### Der Wind
 
-Die dritte Bedingung neben Wasser und Licht – und die einzige, die den **Wurf** selbst anfasst. Er wird bei jedem Besuch neu gewürfelt, steht in der Kopfzeile neben Klarheit und Licht und überlebt das Neuladen wie alles andere.
+Die dritte Bedingung neben Wasser und Licht – und die erste, die den **Wurf** selbst anfasst (der [Regen](#der-regen) kam später dazu). Er wird bei jedem Besuch neu gewürfelt, steht in der Kopfzeile neben Klarheit und Licht und überlebt das Neuladen wie alles andere.
 
 Vier Stufen: windstill, leichter Wind, mäßiger Wind, böig. Dazu eine Richtung, aus der es weht – gleichverteilt, also mal längs, mal quer zum Fluss.
 
@@ -385,6 +385,72 @@ Die erste Fassung hatte genau eine Stelle übersehen: Die Trübung hat im Shader
 
 Gemessen kostet die Nacht nichts: 7,02 ms je Bild gegen 6,68 am Mittag und 8,13 im Morgennebel.
 
+### Der Regen
+
+Wasser, Licht und Wind stehen fest, wenn man ankommt. **Der Regen ist die erste Bedingung, die sich während des Besuchs noch dreht.** Er läuft in Wenden: eine trockene Strecke, dann vielleicht ein Zug, dann wieder trocken. Aufziehen geht schneller als Abziehen (0,035 gegen 0,022 je Sekunde, also rund 29 Sekunden hinauf und 45 herunter) – draußen ist es genauso: Die Wand kommt zügig, und danach tropft es noch eine Weile nach.
+
+Die Stärke `r` läuft von 0 bis 1 und hat vier Stufen:
+
+| r | | Was es heißt |
+|---|---|---|
+| bis 0,20 | trocken | ein paar Tropfen, die nichts ändern |
+| 0,20–0,45 | **Nieselregen** | die Oberfläche bricht, der Fisch sieht nach oben weniger |
+| 0,45–0,75 | **Regen** | die Trockenfliege säuft ab, die Nymphe gewinnt |
+| ab 0,75 | **Wolkenbruch** | oben geht gar nichts mehr, und das Wasser steigt |
+
+Wie nass ein Revier ist, steht nicht in den Daten – es ergibt sich aus der Jahreszeit. Gemessen über je 2000 Spielstunden:
+
+| | trocken | Niesel | Regen | Wolkenbruch |
+|---|---|---|---|---|
+| Staffel 1 · Frühling | 74,1 % | 12,3 % | 10,2 % | 3,5 % |
+| Staffel 2 · Sommer | 78,5 % | 9,9 % | 8,9 % | 2,7 % |
+| Staffel 3 · Herbst | 67,3 % | 15,5 % | 13,7 % | 3,6 % |
+| Staffel 4 · Winter | 84,3 % | 6,6 % | 6,6 % | 2,5 % |
+
+Im Herbst ist ein Drittel der Zeit nass, im Winter nur ein Sechstel – dort fällt das meiste schon als Schnee. Der Wolkenbruch bleibt überall die Ausnahme: Er nimmt einem die Trockenfliege ganz weg, und was einem etwas wegnimmt, darf nicht die Regel sein.
+
+#### Was er mit dem Beißen macht
+
+Leichter Regen hilft **allem**: Die Oberfläche bricht, der Fisch sieht nach oben weniger und steht dreister. Im Guss kehrt sich das um – aber nur oben. Unter Wasser ist ein Wolkenbruch kein Lärm, sondern eine Einspülung: Würmer, Larven, alles, was der Regen vom Ufer holt. Gemessen als Summe der Bissraten über denselben Besatz des Auwalds, nur der Regen wird gedreht (12 Aufbauten gemittelt):
+
+| r | Nymphe | Trockenfliege | zusammen |
+|---|---|---|---|
+| 0 (trocken) | 20,54 | 7,41 | 27,95 |
+| 0,30 Niesel | 23,01 | 8,52 | 31,53 |
+| 0,45 | 24,24 | **9,07** | **33,31** |
+| 0,60 Regen | 25,48 | 7,29 | 32,77 |
+| 0,75 Wolkenbruch | 26,71 | 0 | 26,71 |
+| 0,90 | **27,94** | 0 | 27,94 |
+
+Daran liest man die ganze Regel ab. **Leichter bis mäßiger Regen ist das beste Wetter, das es im Spiel gibt** – ein Fünftel mehr Bisse als im Trockenen, auf beiden Ruten. **Der Wolkenbruch ist es nicht:** Oben fällt alles weg, unten kommt weniger dazu, als oben verloren geht, und die Summe landet wieder dort, wo sie im Trockenen schon war. Der Fluss wird nicht besser, er wird **schmaler**.
+
+Der Nymphenbonus (höchstens +40 %) bleibt bewusst unter dem, was die Lichtstimmung ausmacht (Aktivität 0,8 bis 1,25). Sonst wäre der Wolkenbruch die beste Bedingung im Spiel – und weil die Uhr läuft, könnte man einfach auf ihn warten, bis er kommt.
+
+#### Was sonst noch anders ist
+
+- **Im Wolkenbruch steigt kein Fisch mehr.** Auf einer Fläche, auf die es trommelt, findet keiner mehr eine Fliege. Wer gerade oben stand, geht runter; neue kommen nicht hoch. Deshalb steht in der Tabelle bei 0,75 eine glatte Null.
+- **Es schlüpft weniger.** Ein Niesel stört noch nicht (bis `r` 0,30 voller Wert), ein Landregen halbiert (0,50 → 0,56), ab 0,76 schlüpft gar nichts mehr. Ein laufender Schlupf endet, wenn der Guss einsetzt.
+- **Man kommt näher heran.** Das ist der Lohn des Regens: Der Scheuchradius beim Waten sinkt um bis zu 45 %. Im Wasser sind das beim langsamen Waten 0,83 m statt 1,50 m, beim schnellen 1,54 m statt 2,80 m – an Standplätze, die bei Sonne unerreichbar sind. Und ein geklatschter Wurf fällt weniger auf: Die Schwelle steigt (0,45 → 0,67), das Misstrauen danach sinkt um bis zu 40 %.
+- **Der Mittag wird bewölkt.** Regen fällt aus einer Wolke, und eine Wolke nimmt die Sonne. Ab `r` 0,45 wird aus `Mittagssonne` ein `bedeckt` – Aktivität 1,1 statt 0,8. Das trifft **nur** den Mittag: Morgennebel, Abendlicht und Nacht sind ohnehin gedämpft, und die Aufgaben, die ein Licht verlangen, verlangen genau diese drei; an denen darf das Wetter nicht drehen.
+- **Der Wurf wird ungenauer** – Streuradius plus `r` × 0,09 m. Man sieht weder das Ziel noch gut, wo die Fliege aufkommt.
+- **Der Fluss steigt.** Was lange und stark fällt, holt Erde vom Ufer. Oberhalb `r` 0,55 läuft eine Summe mit; bei 22 steigt die Trübung um eine Stufe – gemessen nach 107 Sekunden Wolkenbruch, also gut einer halben Spielstunde. Nur einmal je Besuch, sonst stünde man nach jedem Regen vor einer Brühe.
+
+Am Auwald („Trübes Wasser, graue Schatten") steht dafür eine eigene Aufgabe: **Fange 3 Fische im Regen.** Solange sie offen ist, kommt man dort im Regen an – nach derselben Regel, nach der der Moorbach auf Morgennebel steht.
+
+#### Wie er aussieht und klingt
+
+**Die Tropfen** sind dieselbe mitwandernde Wolke wie der Schnee, nur fällt sie schnell und fast gerade: 1600 kurze Striche (`LineSegments`), die unten ansetzen, sobald sie den Boden erreichen, und vom Wind seitlich geschoben werden. Gezeichnet wird nur der Teil, der zur Stärke passt – beim Niesel hängt knapp ein Drittel in der Luft, im Guss alle. Punkte wären falsch: Ein Regentropfen ist auf jedem Bild, das man von Regen kennt, ein Strich, weil das Auge ihn über die Belichtungszeit verschmiert sieht. Nachts wird der Strich auf 62 % gedämpft; ohne das hängt die Luft voller Leuchtspuren.
+
+**Die Deckkraft hat einen hohen Boden** (0,22 bis 0,54 statt 0,12 bis 0,52), und das war keine Geschmacksfrage. Nachgemessen war ein Landregen (`r` = 0,55) an einem hellen Abend **unsichtbar**, während derselbe Regen im Wolkenbruch auffiel – nicht weil dort mehr Striche hingen, sondern weil die Szene dort ohnehin dunkel ist. Ein blasser Strich vor hellem Hintergrund ist kein Strich. Jetzt steht der Boden höher als die ganze Spanne, und die Farbe ist heller (`#ccd8e4` statt `#b6c6d4`).
+
+**Auf dem Wasser** schlagen die Einschläge als Rauschen auf, das in Stufen weiterspringt (18-mal je Sekunde) statt zu fließen – ein Tropfen ist ein Punkt, der da ist und wieder weg, kein Wellenzug. Zwei Lagen übereinander, damit kein Muster stehen bleibt. **Einzelne Einschläge gibt es nur in der Nähe:** Weiter als 26 m zerfällt das Muster unter einem Bildpunkt zu Milch, dort bleibt vom Regen nur die Rauheit. Die erste Fassung hatte diese Grenze nicht und machte aus dem ganzen Fluss eine graue Fläche.
+
+**Gemessen kostet der Regen nichts** – er spart sogar. Im Auwald, je 120 Bilder, fünf abwechselnde Durchgänge: trocken 15,4 ms im Median, Wolkenbruch 13,9 ms. 1600 Striche kommen dazu, aber der Durchgang für die Sonnenstrahlen fällt weg und die Kaustik mit ihm.
+
+**Das Licht** bekommt der Regen nicht neu, er nimmt dem vorhandenen etwas weg – `World.setRegen` rechnet nur Faktoren auf das, was `setLicht` gesetzt hat. So überlebt der Regen einen Lichtwechsel, und das Licht einen Regen. Bei `r` = 1: Sonne −72 %, Halbkugel −30 %, Belichtung −20 %, Kaustik ganz weg, Sichtweite −52 %, Sonnenstrahlen ab `r` 0,56 gar nicht mehr. Dafür kommt Dunst dazu, und die Insektenwolke verschwindet ab 0,40 – im Regen schwirrt nichts.
+
+**Der Klang hat zwei Stimmen, und das ist der ganze Trick an ihm:** oben das Zischen der Tropfen auf dem Wasser, hell und überall; darunter, erst ab Landregen, das dumpfe Trommeln auf Blatt, Stein und Hut. Ein Niesel ist nur die obere Stimme, ein Wolkenbruch beide – daran hört man die Stärke, ohne sie abzulesen. Die Vögel sitzen still: Ein Niesel streckt die Pausen (bis auf das Sechsfache), ab Landregen hört man keinen mehr. Dass es still wird, merkt man noch vor dem ersten Tropfen. Im Wolkenbruch grollt alle 20 bis 65 Sekunden **Donner** über den Hang – kein Knall, sondern ein langer tiefer Schwall mit Nachhall. Näher heran darf er nicht: Ein Einschlag wäre ein Ereignis, und Ereignisse gehören dem Fisch.
+
 ### Steigen: Nymphe oder Trockenfliege
 
 Gestiegen wird erst, wenn die Trockenfliegen-Rute freigeschaltet ist (ab Staffel 2). Vorher bleiben alle Fische am Grund.
@@ -414,7 +480,7 @@ Für ein paar Minuten steigt **eine** Insektenart aus dem Wasser auf, die Fische
 |---|---|---|---|---|---|
 | Gewicht | 1,35 | 1,25 | 1,0 | 0,85 | 0,3 |
 
-Dazu kommt die Art: Köcherfliegen 1,1, Eintagsfliegen 1,0, Steinfliegen 0,65. Am Abend schlüpft also im Mittel alle zweieinhalb Minuten etwas, in der prallen Mittagssonne alle zehn. Ein Schlupf dauert **95 bis 180 s**, danach vergehen 70 bis 140 s, bis überhaupt wieder gewürfelt wird. Im Winter schlüpft nichts.
+Dazu kommt die Art: Köcherfliegen 1,1, Eintagsfliegen 1,0, Steinfliegen 0,65. Wind und [Regen](#der-regen) drücken das Ganze: böig auf ein Viertel, Landregen auf gut die Hälfte, Wolkenbruch auf null. Am Abend schlüpft also im Mittel alle zweieinhalb Minuten etwas, in der prallen Mittagssonne alle zehn. Ein Schlupf dauert **95 bis 180 s**, danach vergehen 70 bis 140 s, bis überhaupt wieder gewürfelt wird. Im Winter schlüpft nichts.
 
 **Ein Fünftel mehr steigt – nicht alle.** Beim Start kommen rund 20 % der steigfähigen Fische zusätzlich hoch, in 1 bis 10 s; danach geht es in 12 bis 57 s wieder hinunter. Diese Zahl ist zugleich die **Obergrenze für den ganzen Schlupf**: Solange sie erreicht ist, schaltet kein weiterer Fisch nach oben, nach unten dagegen immer.
 
@@ -467,7 +533,7 @@ Ein Biss ist nur möglich, wenn alle Bedingungen erfüllt sind:
 
 Sind die Bedingungen erfüllt, beißt der Fisch pro Sekunde mit der Wahrscheinlichkeit
 
-`Grundrate × Passung × Driftgüte² × Lichtaktivität × Vorfachfaktor × (1,15 − 0,3 × Scheu)`
+`Grundrate × Passung × Driftgüte² × Lichtaktivität × Nachtfaktor × Regenfaktor × Vorfachfaktor × (1,15 − 0,3 × Scheu)`
 
 | Faktor | Wert |
 |---|---|
@@ -559,7 +625,7 @@ Stärke des Fischs = Kampfwert der Art × (Länge / 40 cm)^1,1.
 
 XP je Fisch = Länge in cm × Artwert (Bachforelle und Regenbogen 1,0 · Saibling 1,2 · Äsche 1,3 · Barbe 1,4 · Seeforelle 1,6 · Marmorata 2,0 · Huchen 2,4). Dazu kommen, jeweils einzeln addiert: ohne Bisshilfe +25 % des Grundwerts, ohne Führungshilfe +15 %, ohne Wurfhilfe +5 XP, ohne „Klare Sicht“ +30 XP, je erfüllter Aufgabe 60 XP × Staffelnummer, der Alte +300 XP. Das Fangbild schlüsselt die Punkte auf; Stand und Bedarf stehen im HUD („Stufe 4 · 345 / 400 XP“) und in den Einstellungen unter „Punkte & Stufen“.
 
-Es gibt 30 Stufen. Bis zur nächsten Stufe braucht man `160 + 60 × Stufe` XP, höchstens 640 (ab Stufe 8 gleichbleibend). Mit dem Durchspiel-Bot (`tools/playthrough.js`, 50 Läufe) gemessen: Staffel 1 endet etwa mit Stufe 10, Staffel 2 mit 15, Staffel 3 mit 22, Staffel 4 mit 30. **Nach den halbierten Raubtieren, dem Album und dem Wind noch einmal nachgerechnet** – dieselbe Kurve, 50 von 50 Läufen spielen alles durch, 89 Fische im Median, 57 Aufgaben, keine fehlende Seite, keine Warnung. **Mit der Uhr und der Nachtaufgabe am Seeauslauf** (20 Läufe) rückt Staffel 2 auf Stufe 16 und Staffel 3 auf 23 – die eine zusätzliche Aufgabe bringt ein Level mehr, 94 Fische, 58 Aufgaben, 20 von 20 spielen alles durch, keine Warnung, kein Fehler. Staffel 1 und das Ende bei 30 stehen unverändert. Was der Bot dabei nicht sieht: Er setzt den Fisch direkt in den Kescher, wirft also nie – die Ungenauigkeit durch Wind und die XP aus dem Album stecken in diesen Zahlen nicht.
+Es gibt 30 Stufen. Bis zur nächsten Stufe braucht man `160 + 60 × Stufe` XP, höchstens 640 (ab Stufe 8 gleichbleibend). Mit dem Durchspiel-Bot (`tools/playthrough.js`, 50 Läufe) gemessen: Staffel 1 endet etwa mit Stufe 10, Staffel 2 mit 15, Staffel 3 mit 22, Staffel 4 mit 30. **Nach den halbierten Raubtieren, dem Album und dem Wind noch einmal nachgerechnet** – dieselbe Kurve, 50 von 50 Läufen spielen alles durch, 89 Fische im Median, 57 Aufgaben, keine fehlende Seite, keine Warnung. **Mit der Uhr und der Nachtaufgabe am Seeauslauf** (20 Läufe) rückt Staffel 2 auf Stufe 16 und Staffel 3 auf 23 – die eine zusätzliche Aufgabe bringt ein Level mehr, 94 Fische, 58 Aufgaben, 20 von 20 spielen alles durch, keine Warnung, kein Fehler. Staffel 1 und das Ende bei 30 stehen unverändert. **Mit dem Regen und der Regenaufgabe im Auwald** (20 Läufe) bleibt die Kurve, wo sie war: Staffel 1 bei 10, Staffel 2 bei 15,6, Staffel 3 bei 22,6, Staffel 4 bei 30, 90 Fische, 59 Aufgaben, 20 von 20 spielen alles durch, keine fehlende Seite, keine Warnung, kein Fehler. Die neue Aufgabe kostet keinen zusätzlichen Besuch: Weil man im Auwald bei offener Aufgabe im Regen ankommt, wird sie im selben Durchgang wie die übrigen drei gelöst. Was der Bot dabei nicht sieht: Er setzt den Fisch direkt in den Kescher, wirft also nie – die Ungenauigkeit durch Wind und die XP aus dem Album stecken in diesen Zahlen nicht.
 
 ### Freischaltung
 

@@ -504,7 +504,7 @@ void main(){ vDepth=aDepth; vSpeed=aSpeed; vFoam=aFoam; vBank=aBank; vec4 w=mode
 const WATER_FS = `
 precision highp float;
 uniform sampler2D uN,uSkyT,uRefl,uScene,uDepthT;
-uniform float uTime,uClear,uMurk,uFogNear,uFogFar,uSun,uRot,uGain,uFx,uNear,uFar,uNoRefl,uLit;
+uniform float uTime,uClear,uMurk,uFogNear,uFogFar,uSun,uRot,uGain,uFx,uNear,uFar,uNoRefl,uLit,uRain;
 uniform vec3 uWind;
 uniform vec3 uShallow,uDeep,uSkyTop,uSkyBot,uFog,uSunDir,uSunCol,uBankCol;
 uniform vec2 uInv; uniform vec4 uWader;
@@ -521,7 +521,7 @@ void main(){
   // Windkrause: eine zusaetzliche feine Lage, die mit dem Wind zieht - quer zur
   // Stroemung, wenn der Wind quer steht. Daran sieht man die Staerke, ohne sie zu lesen.
   vec4 kraus=texture2D(uN, vW.xz*vec2(2.3,1.9)-uWind.xy*uTime*0.5);
-  float rough=0.22+clamp(vSpeed,0.,1.7)*0.62+uWind.z*1.0;
+  float rough=0.22+clamp(vSpeed,0.,1.7)*0.62+uWind.z*1.0+uRain*0.55;
   vec2 nxz=((m.rg-0.5)*2.2+(fine.rg-0.5)*0.7+(kraus.rg-0.5)*uWind.z*3.4)*rough;
   // Bugwelle: Stauring um die Beine, Kielwasser-V und Schaumfahne stromab
   vec2 wp=vW.xz-uWader.xy; float wr=length(wp), wk=0.;
@@ -534,6 +534,20 @@ void main(){
     float collar=exp(-pow((wr-0.24)/0.08,2.));
     wk=(vee*0.8+trail*0.65+collar*0.9)*flow;
     nxz+=(wp/(wr+1e-3))*ring*0.4*flow+vec2(sign(wp.x),0.)*vee*0.55*sin(wp.y*16.-uTime*6.)*flow;
+  }
+  // Regen: tausend Einschlaege je Sekunde. Gezeichnet wird das als Rauschen, das in
+  // Stufen weiterspringt statt zu fliessen - ein Tropfen ist ein Punkt, der da ist und
+  // wieder weg, kein Wellenzug. Zwei Lagen uebereinander, damit kein Muster stehen bleibt.
+  float rdim=0.;
+  if(uRain>0.001){
+    // Einzelne Einschlaege sieht man nur in der Naehe. Weiter draussen zerfaellt das
+    // Muster unter einem Bildpunkt zu Milch - dort bleibt vom Regen nur die Rauheit.
+    float nf=1.-smoothstep(5.,26.,length(cameraPosition-vW));
+    float tq=floor(uTime*18.);
+    vec4 r1=texture2D(uN, vW.xz*5.5+vec2(tq*0.317,tq*0.733));
+    vec4 r2=texture2D(uN, vW.xz*11.0-vec2(tq*0.611,tq*0.229));
+    nxz+=((r1.rg-0.5)+(r2.rg-0.5)*0.7)*uRain*(0.3+1.1*nf);
+    rdim=smoothstep(0.90,0.995,max(r1.b,r2.b))*uRain*nf;
   }
   vec3 N=normalize(vec3(nxz.x,1.,nxz.y));
   vec3 V=normalize(cameraPosition-vW);
@@ -584,6 +598,8 @@ void main(){
   foam=max(foam,efoam*0.9);
   foam=max(foam,smoothstep(0.38,0.85,wk*1.1+(fine.b-0.5)*0.8)*0.85);
   col=mix(col,vec3(0.93,0.96,0.97)*(0.55+0.45*uSun)*uLit,foam); a=max(a,foam*0.95);
+  // Der Einschlag selbst: ein heller Punkt, der die Spiegelung fuer einen Moment aufhebt
+  col=mix(col,vec3(0.88,0.92,0.95)*uLit*(0.45+0.55*uSun),rdim*0.3); a=max(a,rdim*0.4);
   if(uFx<0.5) a*=smoothstep(0.0,0.06,d);
   // Wasserfall: wo die Flaeche ueber eine Stufe kippt, laufen weisse Straehnen in der Fallrichtung herab
   float fall=smoothstep(1.25,1.7,vFoam);
@@ -868,7 +884,7 @@ export class World {
     this.fishGeos = {};
 
     this.waterU = {
-      uN: { value: this.noiseTex }, uSkyT: this.skyU.uSky, uRot: this.skyU.uRot, uGain: this.skyU.uGain, uTime: this.timeU, uWind: this.windU, uClear: { value: 0 }, uMurk: { value: 0 }, uSun: { value: 1 }, uLit: { value: 1 },
+      uN: { value: this.noiseTex }, uSkyT: this.skyU.uSky, uRot: this.skyU.uRot, uGain: this.skyU.uGain, uTime: this.timeU, uWind: this.windU, uClear: { value: 0 }, uMurk: { value: 0 }, uSun: { value: 1 }, uLit: { value: 1 }, uRain: { value: 0 },
       uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uSkyTop: { value: new THREE.Color() }, uSkyBot: { value: new THREE.Color() },
       uFog: { value: new THREE.Color() }, uFogNear: { value: 25 }, uFogFar: { value: 230 }, uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) }, uBankCol: { value: new THREE.Color() },
       uRefl: { value: null }, uScene: { value: null }, uDepthT: { value: null }, uFx: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1200 },
@@ -1457,6 +1473,57 @@ export class World {
     flakeG.setAttribute('position', new THREE.BufferAttribute(flakeP, 3));
     this.snow = new THREE.Points(flakeG, new THREE.PointsMaterial({ color: 0xffffff, size: 0.075, transparent: true, opacity: 0.85, depthWrite: false, sizeAttenuation: true }));
     this.snow.frustumCulled = false; this.snow.visible = false; this.scene.add(this.snow);
+    // Regen: dieselbe mitwandernde Wolke wie der Schnee, nur faellt sie schnell und fast
+    // gerade. Gezeichnet werden Striche statt Punkte - ein Regentropfen ist auf jedem
+    // Bild, das man von Regen kennt, ein Strich, weil das Auge ihn verschmiert sieht.
+    // Wie viele davon ueberhaupt gezeichnet werden, entscheidet setRegen ueber die
+    // Zeichenstrecke: Beim Niesel haengt ein Siebtel in der Luft, im Guss alle.
+    const RN = 1600, rainG = new THREE.BufferGeometry();
+    this.rainSeed = Array.from({ length: RN }, () => [Math.random() * 40 - 20, Math.random() * 14, Math.random() * 40 - 20, 9 + Math.random() * 7, 0.22 + Math.random() * 0.3]);
+    rainG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RN * 6), 3));
+    this.rain = new THREE.LineSegments(rainG, new THREE.LineBasicMaterial({ color: 0xccd8e4, transparent: true, opacity: 0.35, depthWrite: false }));
+    this.rain.frustumCulled = false; this.rain.visible = false; this.regenR = 0; this.scene.add(this.rain);
+  }
+
+  // Wie trueb das Wasser steht. Steht sonst im Aufbau, wird aber vom Regen noch
+  // verschoben: Was lange faellt, holt Erde vom Ufer.
+  setTruebung(c) { this.waterU.uMurk.value = c / 2; }
+
+  // ---------- Regen ----------
+  // Alles, was am Regen haengt, auf den Werten, die setLicht gerade gesetzt hat. Die
+  // Lichtstimmung bleibt dabei, was sie ist: Ein Regen am Abend ist ein Abend, der
+  // nass ist - er bekommt keine eigene Sonne und keinen eigenen Himmel, sondern nimmt
+  // dem vorhandenen Licht etwas weg. Darum stehen hier nur Faktoren und keine Farben.
+  setRegen(r) {
+    r = clamp(r || 0, 0, 1);
+    this.regenR = r;
+    if (this._bExp === undefined) return;        // setLicht war noch nicht dran
+    const U = this.waterU;
+    U.uRain.value = r;
+    // Regen frisst Licht: Die Wolke, aus der er faellt, steht zwischen Sonne und Fluss.
+    this.sun.intensity = this._bSun * (1 - r * 0.72);
+    this.hemi.intensity = this._bHemi * (1 - r * 0.3);
+    this.renderer.toneMappingExposure = this._bExp * (1 - r * 0.2);
+    this.causticU.value = this._bCaust * Math.max(0, 1 - r * 1.3);   // kein gebuendeltes Licht mehr auf dem Grund
+    U.uSun.value = this._bWSun * (1 - r * 0.8);
+    // Und er zieht den Horizont heran: ein Regenschleier ist Nebel, der faellt.
+    this.scene.fog.near = this._bFogN * (1 - r * 0.45);
+    this.scene.fog.far = this._bFogF * (1 - r * 0.52);
+    U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far;
+    this.rayK = this._bRay * Math.max(0, 1 - r * 1.8);               // durch eine Regenwand faellt kein Strahl
+    const mk = Math.max(this._bMist, r * 0.8);
+    if (this.mist) { this.mist.visible = this.hi && mk > 0; for (const m of this.mist.children) m.material.uniforms.uOp.value = mk * m.userData.mk; }
+    this.bugs.visible = (this.bugsBase || !!this.hatchOn) && r < 0.4;   // im Regen schwirrt nichts
+    this.snow.visible = this.snowU.value > 0.5 && this._snowLid && r < 0.3;
+    this.rain.visible = r > 0.02;
+    // Nachts steht der Strich gegen Schwarz und traegt viel weiter als am Tag; ohne
+    // Daempfung haengt die Luft voller Leuchtspuren.
+    // Der Strich muss schon beim Landregen zu sehen sein, und zwar auch vor hellem
+    // Hintergrund. Die erste Fassung lief von 0,12 bis 0,52 - bei 0,55 Staerke war der
+    // Regen an einem hellen Abend schlicht unsichtbar, waehrend er im Guss auffiel, weil
+    // die Szene dort ohnehin dunkel ist. Jetzt steht der Boden hoeher als die Spanne.
+    this.rain.material.opacity = (0.22 + r * 0.32) * (this.skyU.uNight.value > 0.5 ? 0.62 : 1);
+    this.rain.geometry.setDrawRange(0, Math.round(this.rainSeed.length * Math.min(1, Math.pow(r, 0.8) * 1.08)) * 2);
   }
 
   setFlyLook(body, bead, hot, id) {
@@ -1636,7 +1703,8 @@ export class World {
     this.bugsBase = (lid === 'morgen' || lid === 'abend') && !win;
     this.bugs.visible = this.bugsBase || !!this.hatchOn;
     this.snowU.value = win ? 1 : 0;
-    this.snow.visible = win && lid !== 'mittag';
+    this._snowLid = lid !== 'mittag';
+    this.snow.visible = win && this._snowLid;
     // Was nach dem Aufbau noch am Licht haengt: Wasser, Dunst, Sonnenstrahlen, Gischt.
     const U = this.waterU;
     U.uFog.value.copy(this.fogCol); U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far;
@@ -1661,6 +1729,15 @@ export class World {
     this.mistK = mistK;
     this.mistCol.copy(this.fogCol).lerp(new THREE.Color(1, 1, 1), night ? 0.06 : 0.25);
     if (this.mist) { this.mist.visible = this.hi && mistK > 0; for (const m of this.mist.children) m.material.uniforms.uOp.value = mistK * m.userData.mk; }
+    // Was der Regen gleich verschiebt, muss er von irgendwo nehmen koennen: Hier steht,
+    // wie hell, wie weit und wie klar es ohne ihn waere. setRegen rechnet nur noch
+    // Faktoren darauf - so ueberlebt der Regen einen Lichtwechsel, und das Licht
+    // ueberlebt einen Regen.
+    this._bSun = this.sun.intensity; this._bHemi = this.hemi.intensity;
+    this._bExp = this.renderer.toneMappingExposure; this._bCaust = this.causticU.value;
+    this._bWSun = U.uSun.value; this._bFogN = this.scene.fog.near; this._bFogF = this.scene.fog.far;
+    this._bRay = this.rayK; this._bMist = mistK;
+    this.setRegen(this.regenR);
   }
 
   buildRevier(rv, cond) {
@@ -2755,6 +2832,20 @@ export class World {
       this.bugs.geometry.attributes.position.needsUpdate = true;
     }
     if (this.fauna) this.fauna.update(dt, t, px, pz);
+    if (this.rain.visible) {
+      const a = this.rain.geometry.attributes.position.array, r = this.regenR, H = 14, w = this.windU.value;
+      const n = this.rain.geometry.drawRange.count >> 1;
+      for (let i = 0; i < n; i++) {
+        const s = this.rainSeed[i];
+        s[1] -= dt * s[3] * (0.7 + r * 0.5);                       // im Guss faellt es schneller
+        if (s[1] < -0.3) { s[1] = H; s[0] = Math.random() * 40 - 20; s[2] = Math.random() * 40 - 20; }
+        // Der Strich zeigt in die Fallrichtung: senkrecht nach oben, vom Wind geschoben
+        const L = s[4] * (0.7 + r * 0.9), x = cxp + s[0], z = cz + s[2], j = i * 6;
+        a[j] = x; a[j + 1] = s[1]; a[j + 2] = z;
+        a[j + 3] = x + w.x * L * 1.6; a[j + 4] = s[1] + L; a[j + 5] = z + w.y * L * 1.6;
+      }
+      this.rain.geometry.attributes.position.needsUpdate = true;
+    }
     if (this.snow.visible) {
       const a = this.snow.geometry.attributes.position.array, H = 15;
       for (let i = 0; i < this.snowSeed.length; i++) {

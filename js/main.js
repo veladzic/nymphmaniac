@@ -1,7 +1,7 @@
 // Nymphmaniac – Spiellogik: Wurf, Drift, Biss, Drill, Fortschritt, UI
 import { T, LANGS, getLang, setLang, loc } from './i18n.js';
 import { World } from './world.js';
-import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P } from './data.js';
+import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P, REGEN_NAME, REGEN_GUSS, regenP, regenStaerke } from './data.js';
 import { Net } from './net.js';
 import { LANE_X, Z_MIN, Z_MAX } from './river.js';
 import { Vector3 as THREE_V3, DefaultLoadingManager } from './three.module.min.js';
@@ -219,7 +219,8 @@ function enterRevier(i, keep) {
   cond.i1 = ins[0]; cond.i2 = ins[1];
   // Beim Neuladen der Seite bleiben Wasser, Licht, Insekten und der umgedrehte Stein erhalten; nur ein neuer Besuch wuerfelt neu
   const sc = save.cond;
-  if (keep && sc && sc.revier === i && rv.insects.includes(sc.i1) && sc.uhr != null) {
+  const behalten = keep && sc && sc.revier === i && rv.insects.includes(sc.i1) && sc.uhr != null;
+  if (behalten) {
     cond = { clarity: sc.clarity, uhr: sc.uhr, bedeckt: !!sc.bedeckt, wind: sc.wind && WINDS.some(w => w.id === sc.wind.id) ? sc.wind : windWuerfeln(rv), sampled: !!sc.sampled, i1: sc.i1, i2: sc.i2, hatch: null, hatchWait: 25 + Math.random() * 40 };
     cond.light = LIGHTS.find(l => l.id === lichtJetzt());
     // Ein laufender Schlupf ueberlebt das Neuladen, solange er noch laeuft. Gespeichert
@@ -228,10 +229,23 @@ function enterRevier(i, keep) {
     const h = sc.hatch;
     if (h && INSECTS[h.ins] && INSECTS[h.ins].adult && h.end > Date.now()) cond.hatch = { ins: h.ins, t: (h.end - Date.now()) / 1000 };
   }
+  // Regen. Verlangt eine offene Aufgabe ihn, kommt man im Regen an - nach derselben
+  // Regel, nach der der Moorbach auf Morgennebel steht. Sonst entscheidet die Jahreszeit,
+  // und zwar nur halb so oft wie ueber den Besuch verteilt: Ankommen soll man meist im
+  // Trockenen, damit der Zug, der dann aufzieht, auch als Wechsel zu merken ist.
+  const qr = rv.quests.find(q => q.regen && !save.quests[q.id]);
+  if (behalten && sc.regen != null) Object.assign(cond, { regen: sc.regen, rZiel: sc.rZiel, rT: sc.rT, rNass: sc.rNass || 0 });
+  else if (qr || Math.random() < regenP(rv.season) * 0.5) {
+    const z = qr ? Math.max(0.3, regenStaerke()) : regenStaerke();
+    Object.assign(cond, { regen: z, rZiel: z, rT: 90 + Math.random() * 180, rNass: 0 });
+  } else Object.assign(cond, { regen: 0, rZiel: 0, rT: 60 + Math.random() * 140, rNass: 0 });
+  regenZeigt = REGEN_NAME(cond.regen);
+  cond.light = LIGHTS.find(l => l.id === lichtJetzt());   // noch einmal: ein Regen, der schon faellt, bewoelkt den Mittag
   saveCond();
   river = world.buildRevier(rv, cond);
   applyHatch();
   applyWind();
+  applyRegen();
   world.setPolar(save.level >= 2);
   S.px = LANE_X; S.pz = 0; world.camZ = 0; world.camX = LANE_X; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
   fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
@@ -387,7 +401,7 @@ const windBoe = () => { const w = cond && cond.wind; return w ? w.boe * w.v * wi
 const nacht = () => !!cond && cond.light.id === 'nacht';
 const NACHT_MASS = 32;                       // darunter bleibt ein Fisch nachts unten
 const nachtK = f => !nacht() ? 1 : Math.pow(clamp((f.len - 20) / 28, 0.1, 1), 1.25);
-const darfSteigen = f => !nacht() || f.len >= NACHT_MASS;
+const darfSteigen = f => (!nacht() || f.len >= NACHT_MASS) && !guss();
 
 // In Staffel 1 wird es nicht Nacht. Opas Strecke fischt man bei Tag; die Nacht gehoert
 // den spaeteren Staffeln - dort stehen die grossen Fische, und erst mit ihnen lohnt sie
@@ -402,9 +416,14 @@ const wuerfelLicht = rv => {
 };
 // Was gerade herrscht: die Uhr sagt die Tageszeit, die Wolkendecke legt sich darueber.
 // Bedeckt gilt nur bei Tag - nachts ist ohnehin dunkel, und zwei Dunkelheiten sind eine zu viel.
+// Und Regen faellt aus einer Wolke - eine Wolke nimmt die Sonne. Das trifft nur den
+// Mittag: Morgennebel, Abendlicht und Nacht sind ohnehin gedaempft, und die Aufgaben,
+// die ein Licht verlangen, verlangen genau diese drei; an denen darf das Wetter nicht
+// drehen. Am Mittag dagegen ist es der Trost des Regens - die toteste Stunde des Tages
+// wird zur besten, 0,8 Aktivitaet gegen 1,1.
 function lichtJetzt() {
   const id = lichtVonUhr(cond.uhr, REVIERE[save.revier].season);
-  return cond.bedeckt && id !== 'nacht' ? 'bedeckt' : id;
+  return (cond.bedeckt || (id === 'mittag' && regenR() >= 0.45)) && id !== 'nacht' ? 'bedeckt' : id;
 }
 // Der Lichtwechsel mitten im Besuch. Hier wird nichts neu gebaut: world.setLicht dreht
 // Lichtstaerken, Himmel und Nebel an Ort und Stelle weiter, die Fische bleiben stehen,
@@ -428,14 +447,78 @@ function tickUhr(dt) {
   if (!cond || S.mode === 'title') return;
   cond.uhr = (cond.uhr + dt * UHR_TEMPO / 60) % 1440;
   const id = lichtJetzt();
-  if (id !== cond.light.id) setzLicht(id, true);
+  // Dreht nur der Regen das Licht zu, bleibt die Meldung aus: Der Regen hat sich schon gemeldet.
+  if (id !== cond.light.id) setzLicht(id, cond.bedeckt || (id !== 'bedeckt' && cond.light.id !== 'bedeckt'));
   const m = Math.floor(cond.uhr);
   if (m !== uhrZeigt) { uhrZeigt = m; $('uhr').textContent = uhrText(cond.uhr); if (m % 10 === 0) saveCond(); }
+}
+
+// ---------- Regen ----------
+// Die erste Bedingung, die sich im Besuch noch dreht. Sie laeuft in Wenden: cond.rT
+// zaehlt die Sekunden bis zur naechsten, cond.rZiel ist die Staerke, auf die es zulaeuft,
+// cond.regen die, die gerade faellt. Aufziehen geht schneller als Abziehen - draussen ist
+// es genauso: Die Wand kommt zuegig, und danach tropft es noch eine Weile nach.
+const regenR = () => (cond && cond.regen) || 0;
+const guss = () => regenR() >= REGEN_GUSS;
+// Was der Regen an der Bissrate macht. Leichter Regen hilft allem: Die Oberflaeche
+// bricht, der Fisch sieht nach oben weniger und steht dreister. Im Guss kehrt sich das
+// um - aber nur oben. Unter Wasser ist ein Wolkenbruch kein Laerm, sondern eine
+// Einspuelung: Wuermer, Larven, alles, was der Regen vom Ufer holt.
+// Der Nymphenbonus bleibt bewusst unter dem, was die Lichtstimmung ausmacht (0,8 bis
+// 1,25). Sonst waere der Wolkenbruch die beste Bedingung im Spiel - und weil die Uhr
+// laeuft, koennte man auf ihn warten, bis er kommt. So ist er es nicht: Oben faellt
+// alles weg, unten kommt weniger dazu, als oben verloren geht.
+const regenK = dry => { const r = regenR(); return dry ? 1 + 0.5 * r - 2.1 * Math.max(0, r - 0.45) : 1 + 0.4 * r; };
+function applyRegen() { world.setRegen(regenR()); sfx.setRegen(regenR()); }
+function regenWende() {
+  if (cond.rZiel > 0.01) { cond.rZiel = 0; cond.rT = 80 + Math.random() * 150; return; }   // der Zug ist durch
+  if (Math.random() < regenP(REVIERE[save.revier].season)) { cond.rZiel = regenStaerke(); cond.rT = 70 + Math.random() * 190; }
+  else cond.rT = 90 + Math.random() * 170;
+}
+let regenZeigt = '';
+function tickRegen(dt) {
+  if (!cond || S.mode === 'title') return;
+  if ((cond.rT -= dt) <= 0) regenWende();
+  const vor = cond.regen;
+  cond.regen = clamp(cond.regen + clamp(cond.rZiel - cond.regen, -dt * 0.022, dt * 0.035), 0, 1);
+  // Was lange und stark faellt, holt Erde vom Ufer: Der Fluss steigt und faerbt sich.
+  // Nur einmal je Besuch - zweimal, und man staende nach jedem Regen vor einer Bruehe.
+  // Das zaehlt weiter, auch wenn der Regen laengst gleichmaessig steht: Gerade dann
+  // faellt am meisten.
+  if (cond.regen > 0.55) {
+    cond.rNass += dt * (cond.regen - 0.55);
+    if (cond.rNass > 22 && cond.clarity < 2) {
+      cond.clarity++; cond.rNass = -1e9;
+      world.setTruebung(cond.clarity);
+      toast(T('Der Fluss steigt und färbt sich. Was jetzt noch beißt, sieht die Nymphe erst kurz vorher.'), 5200);
+      updateHUD();
+    }
+  }
+  if (Math.random() < dt * 0.15) saveCond();
+  if (cond.regen === vor) return;
+  applyRegen();
+  { const li = lichtJetzt(); if (li !== cond.light.id) setzLicht(li, false); }
+  // Im Guss hoert das Steigen auf: Auf einer Flaeche, auf die es trommelt, findet kein
+  // Fisch mehr eine Fliege - und was gerade schluepft, kommt nicht mehr durch.
+  if (vor < REGEN_GUSS && cond.regen >= REGEN_GUSS) {
+    for (const f of fish) if (f.rise) { f.rise = false; f.riseT = 40 + Math.random() * 120; }
+    if (cond.hatch) endHatch();
+  }
+  const nm = REGEN_NAME(cond.regen);
+  if (nm !== regenZeigt) {
+    toast(nm === '' ? T('Der Regen hat aufgehört.')
+      : regenZeigt === '' ? T('Es fängt an zu regnen. Der Fisch sieht dich jetzt schlechter – geh näher ran.')
+      : nm === 'Wolkenbruch' ? T('Ein Wolkenbruch. Oben geht nichts mehr – unten umso mehr.')
+      : cond.rZiel > cond.regen ? T('Der Regen wird stärker.') : T('Der Regen lässt nach.'),
+      nm === 'Wolkenbruch' || regenZeigt === '' ? 5000 : 3400);
+    regenZeigt = nm; updateHUD();
+  }
 }
 
 function saveCond() {
   const h = cond.hatch;
   save.cond = { revier: save.revier, clarity: cond.clarity, light: cond.light.id, uhr: cond.uhr, bedeckt: cond.bedeckt, wind: cond.wind, i1: cond.i1, i2: cond.i2, sampled: cond.sampled,
+    regen: cond.regen, rZiel: cond.rZiel, rT: cond.rT, rNass: cond.rNass,
     hatch: h ? { ins: h.ins, end: Date.now() + h.t * 1000 } : null };
 }
 // Welche Art schluepft: moeglichst die, die unter dem Stein sass - sonst waere die
@@ -505,7 +588,9 @@ function updateHatch(dt) {
   if (!ins) { cond.hatchWait = 120; return; }               // Revier ohne schluepfende Art
   // Bei Sturm bleiben die Tiere unten: Was aufsteigt, wird vom Wasser gerissen, bevor
   // es fliegt. Boeig heisst darum ein Viertel der Schlupfwahrscheinlichkeit.
-  const w = (HATCH_LIGHT[cond.light.id] || 0.8) * (INSECTS[ins].hatch || 1) * (1 - 0.75 * windV());
+  // Und im Regen bleiben sie erst recht unten: Ein Niesel stoert noch nicht, ein
+  // Landregen halbiert, im Guss schluepft nichts mehr.
+  const w = (HATCH_LIGHT[cond.light.id] || 0.8) * (INSECTS[ins].hatch || 1) * (1 - 0.75 * windV()) * clamp(1 - Math.max(0, regenR() - 0.3) * 2.2, 0, 1);
   if (Math.random() < dt * w / HATCH_MEAN) startHatch(ins);
 }
 
@@ -915,7 +1000,7 @@ function castAim(dist) {
   // Nachts trifft man schlechter: Man sieht weder das Ziel noch, wo die Fliege aufkommt.
   // Das ist der Preis der Nacht, der nicht an den Reflexen haengt - wer im Dunkeln den
   // doppelten Fang will, muss dafuer auch doppelt so oft daneben werfen.
-  return { tx, tz, dd, over, spread: 0.1 + over * over * 0.6 + windBoe() + (nacht() ? 0.14 : 0), drift: windDrift(u.ux, u.uz, dd), ok: river.depthAt(tx, tz) >= 0.1 };
+  return { tx, tz, dd, over, spread: 0.1 + over * over * 0.6 + windBoe() + (nacht() ? 0.14 : 0) + regenR() * 0.09, drift: windDrift(u.ux, u.uz, dd), ok: river.depthAt(tx, tz) >= 0.1 };
 }
 function aimStart(cx, cy) {
   const pt = world.screenToWater(cx, cy);
@@ -1018,11 +1103,11 @@ function updateCast(dt) {
     world.splash(n.x, n.z, 0.5 + hd * 1.8); sfx.plop(n.x, n.z);
     // Auf gekraeuseltem Wasser faellt ein harter Wurf weniger auf - der Wind schlaegt
     // selbst Wellen, und der Fisch sieht die Schnur schlechter. Das ist der Trost am Wind.
-    if (hd > 0.45 + windV() * 0.2) {
+    if (hd > 0.45 + windV() * 0.2 + regenR() * 0.25) {
       sfx.splash(n.x, n.z, 0.6 + hd);
       const rad = 0.8 + hd * 1.8;
       let sp = 0;
-      for (const f of fish) if (Math.hypot(f.x - n.x, f.z - n.z) < rad) { f.wary = Math.max(f.wary, (8 + hd * 8) * (1 - 0.35 * windV())); sp++; }
+      for (const f of fish) if (Math.hypot(f.x - n.x, f.z - n.z) < rad) { f.wary = Math.max(f.wary, (8 + hd * 8) * (1 - 0.35 * windV()) * (1 - regenR() * 0.4)); sp++; }
       toast(sp ? T('Geklatscht – die Fische hier sind jetzt misstrauisch. Kürzer werfen oder näher heranwaten.')
                : T('Geklatscht – zu viel Weite für die Rute. Näher heranwaten.'), 3600);
     }
@@ -1163,7 +1248,7 @@ function updateDrift(dt) {
       if (f.old && (f.match < 1.0 || S.q < 0.9)) continue;
       const sp = SPECIES[f.species], tp = curTippet();
       const take = 1 + (tp.take - 1) * (0.5 + sp.shy) * (1 - cond.clarity * 0.4);
-      const rate = (dry ? 2.2 : indi ? 1.35 : 1.5) * f.match * S.q * S.q * cond.light.act * nachtK(f) * take * (1.15 - sp.shy * 0.3);
+      const rate = (dry ? 2.2 : indi ? 1.35 : 1.5) * f.match * S.q * S.q * cond.light.act * nachtK(f) * regenK(dry) * take * (1.15 - sp.shy * 0.3);
       if (Math.random() < rate * dt) { startBite(f); return; }
     }
   }
@@ -1362,6 +1447,7 @@ function landed(f) {
   if (fly.attractor <= 0.1) inc('natural');
   if (cond.light.id === 'morgen' || cond.light.id === 'abend') inc('dusk');
   if (nacht()) { inc('nacht'); if (f.len >= 40) inc('nacht40'); }
+  if (regenR() > 0.2) inc('regen');
   st.sumLen = (st.sumLen || 0) + f.len;
   st.streak = (st.streak || 0) + 1; st.best = Math.max(st.best || 0, st.streak);
   if (f.old) st.old++;
@@ -1457,7 +1543,10 @@ function updateMove(dt) {
   S.aim = null; S.aimU = null;
   const land = onLand();
   if (!land && Math.random() < dt * 6 * f) world.splash(S.px + (Math.random() - 0.5) * 0.3, S.pz + 0.1, 0.3 + f * 0.25);
-  const rad = land ? 0.5 + 0.4 * f : 1.5 + 1.3 * f; let spk = 0;   // am Ufer sieht und hört dich der Fisch kaum
+  // Das ist der Lohn des Regens: Auf einer zerschlagenen Oberflaeche sieht der Fisch
+  // nicht mehr heraus. Im Guss watet man halb so weit entfernt noch ungestraft heran -
+  // an Standplaetze, die bei Sonne unerreichbar sind.
+  const rad = (land ? 0.5 + 0.4 * f : 1.5 + 1.3 * f) * (1 - regenR() * 0.45); let spk = 0;   // am Ufer sieht und hört dich der Fisch kaum
   for (const fi of fish) {
     const d = Math.hypot(fi.x - S.px, fi.z - S.pz);
     if (d < rad && fi.spooked <= 0) { fleeFish(fi, 70); spk++; } else if (d < rad + (land ? 0.8 : 2.5)) fi.wary = Math.max(fi.wary, 5);
@@ -1523,7 +1612,7 @@ function updateHUD() {
   $('rvName').textContent = rv.name;
   windRose();
   uhrZeigt = Math.floor(cond.uhr); $('uhr').textContent = uhrText(cond.uhr);
-  $('rvCond').textContent = `${T(CLARITY[cond.clarity])} · ${cond.light.name}` + (windV() ? ` · ${windArt().kurz}` : '') + (cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
+  $('rvCond').textContent = `${T(CLARITY[cond.clarity])} · ${cond.light.name}` + (windV() ? ` · ${windArt().kurz}` : '') + (regenZeigt ? ` · ${T(regenZeigt)}` : '') + (cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
   $('xpfill').style.width = (save.level >= MAX_LEVEL ? 100 : save.xp / xpNeed(save.level) * 100) + '%';
   $('xptext').textContent = T('Stufe {0}', save.level) + (save.level >= MAX_LEVEL ? '' : ` · ${save.xp} / ${xpNeed(save.level)} XP`);
   const rm = rigMode();
@@ -2250,6 +2339,7 @@ function frame(now) {
   if (!paused) {
     S.walk = 0; updateMove(dt);
     tickUhr(dt);
+    tickRegen(dt);
     updateHatch(dt);
     updateKormoran(dt); updateOtter(dt);
     if (S.mode === 'cast') updateCast(dt);
@@ -2523,4 +2613,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, nacht, nachtK, darfSteigen, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, nacht, nachtK, darfSteigen, regenR, regenK, guss, tickRegen, regenWende, applyRegen, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };

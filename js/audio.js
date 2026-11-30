@@ -42,6 +42,12 @@ export class Sfx {
     this.vFall = this._voice({ brown: true, type: 'lowpass', freq: 640, lf: 0.07, la: 130 });
     // Wind: sehr dumpf, boeig
     this.vWind = this._voice({ brown: false, type: 'lowpass', freq: 420, lf: 0.043, la: 230 });
+    // Regen hat zwei Stimmen, und das ist der ganze Trick an ihm: oben das Zischen der
+    // Tropfen auf dem Wasser, hell und ueberall; darunter, erst beim Guss, das dumpfe
+    // Trommeln auf Blatt, Stein und Hut. Ein Niesel ist nur die obere Stimme, ein
+    // Wolkenbruch beide - daran hoert man die Staerke, ohne sie abzulesen.
+    this.vRegen = this._voice({ brown: false, type: 'lowpass', freq: 2400, lf: 0.09, la: 320, pan: false });
+    this.vGuss = this._voice({ brown: true, type: 'lowpass', freq: 820, lf: 0.062, la: 150, pan: false });
     this.drg = this._clicks();
     this.setRiver(this._sp);
   }
@@ -97,6 +103,8 @@ export class Sfx {
   // Wie stark und wie boeig es im Revier weht. Wird beim Betreten gesetzt und bleibt,
   // bis das naechste Revier kommt.
   setWind(v, boe) { this._wind = { v: v || 0, boe: boe || 0 }; }
+  // Wie stark es gerade faellt, 0 bis 1. Kommt aus tickRegen, achtmal je Sekunde.
+  setRegen(r) { this._regen = r || 0; }
   setOn(v) { this.on = v; if (this.master) this.master.gain.value = v ? this.vol : 0; }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = this.on ? v : 0; }
   // nur zum Abstimmen: in der Konsole __nm.sfx.setAmb(0.3) probiert den Flusspegel ohne Neuladen
@@ -172,7 +180,28 @@ export class Sfx {
     this.vWind.g.gain.setTargetAtTime(0.012 + gust * 0.03 + W.v * (0.035 + 0.075 * boe), t, W.v > 0.5 ? 0.6 : 1.2);
     this.vWind.f.frequency.setTargetAtTime(this.vWind.base * (1 + W.v * (0.5 + 0.6 * boe)), t, 0.7);
 
+    // Regen. Beide Stimmen folgen langsam nach - ein Zug, der aufzieht, soll nicht
+    // umspringen, sondern anschwellen. Die Filterfrequenz steigt mit: Starker Regen
+    // zischt heller, weil die Tropfen schwerer aufschlagen.
+    const R = this._regen || 0;
+    this.vRegen.g.gain.setTargetAtTime(R < 0.02 ? 0 : 0.025 + R * 0.19, t, 1.1);
+    this.vRegen.f.frequency.setTargetAtTime(1800 + R * 1900, t, 1.1);
+    this.vGuss.g.gain.setTargetAtTime(R < 0.45 ? 0 : (R - 0.45) * 0.42, t, 1.4);
+    // Donner, aber nur im Wolkenbruch und nur aus der Ferne: ein Grollen, das ueber den
+    // Hang laeuft. Naeher heran darf er nicht - ein Einschlag waere ein Ereignis, und
+    // Ereignisse gehoeren dem Fisch.
+    if (R > 0.78) { if (!this._donT) this._donT = t + 6 + Math.random() * 18; else if (t > this._donT) { this._donT = t + 20 + Math.random() * 45; this.donner(); } }
+    else this._donT = 0;
+
     this._birds(t);
+  }
+
+  // Fernes Grollen: kein Knall, sondern ein langer, tiefer Schwall, der nachhallt.
+  donner() {
+    const pan = Math.random() * 1.4 - 0.7;
+    this.burst(1.7, 0.2, 105, pan, 0.4);
+    this.burst(2.6, 0.11, 58, pan * 0.4, 0.3, false, 0.4);
+    this.tone(52, 30, 1.3, 0.055, 'sine', 0.12, pan);
   }
 
   // Vogelstimmen: in Morgen und Abend dicht, mittags vereinzelt, bei bedecktem Himmel
@@ -182,7 +211,11 @@ export class Sfx {
     if (t < this._birdT) return;
     const l = this._light;
     if (l === 'nacht') return this._nachtruf(t);
-    const every = l === 'morgen' ? 3.5 : l === 'abend' ? 4.5 : l === 'mittag' ? 11 : 16;
+    // Im Regen sitzen sie still. Ein Niesel streckt die Pausen, ab Landregen hoert man
+    // keinen mehr - und dass es still wird, merkt man noch vor dem ersten Tropfen.
+    const R = this._regen || 0;
+    if (R > 0.45) { this._birdT = t + 8; return; }
+    const every = (l === 'morgen' ? 3.5 : l === 'abend' ? 4.5 : l === 'mittag' ? 11 : 16) * (1 + R * 5);
     this._birdT = t + every * (0.5 + Math.random());
     const pan = Math.random() * 2 - 1, f0 = 2100 + Math.random() * 2300, n = 2 + ((Math.random() * 3) | 0);
     for (let i = 0; i < n; i++) {

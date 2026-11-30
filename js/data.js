@@ -175,6 +175,30 @@ export function uhrFuerLicht(id, season, frueh) {
 export const LICHT_W = [['morgen', 0.28], ['mittag', 0.27], ['abend', 0.27], ['nacht', 0.18]];
 export const BEDECKT_P = 0.26;
 
+// ---------- Regen ----------
+// Die erste Bedingung, die sich waehrend des Besuchs noch dreht. Wasser, Licht und Wind
+// stehen fest, wenn man ankommt - der Regen zieht auf, prasselt und zieht wieder ab. Er
+// laeuft in Wenden: eine trockene Strecke, dann vielleicht ein Zug, dann wieder trocken.
+// Was er bewirkt, steht in main.js; hier steht nur, wann er kommt und wie stark.
+//
+// r ist die Staerke von 0 bis 1:
+//   bis 0,20   trocken - ein paar Tropfen, die nichts aendern
+//   0,20-0,45  Nieselregen: die Oberflaeche bricht, der Fisch sieht nach oben weniger
+//   0,45-0,75  Landregen: die Trockenfliege saeuft ab, die Nymphe gewinnt
+//   ab 0,75    Wolkenbruch: oben geht gar nichts mehr, und das Wasser steigt
+export const REGEN_NAME = r => r < 0.2 ? '' : r < 0.45 ? 'Nieselregen' : r < 0.75 ? 'Regen' : 'Wolkenbruch';
+export const REGEN_GUSS = 0.75;
+// Wie nass ein Revier ist, steht nicht in den Daten - es ergibt sich aus der Jahreszeit.
+// Im Herbst regnet es am meisten, im Winter faellt das meiste schon als Schnee.
+export const REGEN_P = { 1: 0.34, 2: 0.24, 3: 0.46, 4: 0.18 };
+export const regenP = season => REGEN_P[season] !== undefined ? REGEN_P[season] : 0.3;
+// Wie stark ein Zug wird, wenn einer kommt. Der Wolkenbruch bleibt selten: Er nimmt einem
+// die Trockenfliege ganz weg, und was einem etwas wegnimmt, darf nicht die Regel sein.
+export function regenStaerke() {
+  const r = Math.random();
+  return r < 0.42 ? 0.22 + Math.random() * 0.22 : r < 0.86 ? 0.46 + Math.random() * 0.28 : 0.78 + Math.random() * 0.22;
+}
+
 // Wind: die dritte Bedingung neben Wasser und Licht - und die einzige, die den Wurf
 // selbst anfasst. v ist die Staerke von 0 bis 1, boe der Anteil, der in Stoessen kommt
 // und die Streuung aufgehen laesst.
@@ -347,6 +371,9 @@ export const REVIERE = [
       { id: 'u1', text: "Fange 4 Barben", test: s => (s.sp.barbe || 0) >= 4 },
       { id: 'u2', text: "Fange 4 Fische bei angetrübtem oder trübem Wasser", test: s => (s.murky || 0) >= 4 },
       { id: 'u3', text: "Fange eine Barbe ab 60 cm", test: s => (s.spMax.barbe || 0) >= 60 },
+      // Solange sie offen ist, kommt man hier im Regen an - wie beim Moorbach das Licht.
+      // Passt zum Revier: Der Auwald ist die Strecke, die vom Hochwasser lebt.
+      { id: 'u4', text: "Fange 3 Fische im Regen", regen: true, test: s => (s.regen || 0) >= 3 },
     ],
   },
   {
