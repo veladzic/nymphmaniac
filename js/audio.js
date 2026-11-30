@@ -300,6 +300,19 @@ export class Sfx {
   reel() { this.tone(1500, 1200, 0.025, 0.07, 'square'); }
   snap() { this.tone(300, 60, 0.2, 0.3, 'sawtooth'); this.burst(0.1, 0.4, 4000); }
   bite() { this.tone(180, 120, 0.09, 0.22, 'triangle'); }
+  // Der Biss im Dunkeln. Tags sieht man ihn, nachts ist dieses Geraeusch alles, was man
+  // hat - also darf es nicht der schmale Klick des Tages sein: ein Sog, der einsackt,
+  // darunter ein kurzer Schwall. Je groesser der Fisch, desto tiefer und lauter; ein
+  // Fisch von 60 cm schmatzt eine Oktave unter einem von 30.
+  schmatz(x, z, len = 40) {
+    const a = x === undefined ? { k: 1, pan: undefined } : this.at(x, z, 14);
+    if (a.k < 0.03) return;
+    const g = clamp((len - 25) / 40, 0, 1);                  // 0 klein, 1 gross
+    const f0 = 300 - g * 150;
+    this.tone(f0, f0 * 0.42, 0.16 + g * 0.1, (0.1 + g * 0.16) * a.k, 'sine', 0, a.pan);
+    this.burst(0.13 + g * 0.09, (0.12 + g * 0.18) * a.k, 620 - g * 230, a.pan, 1.5);
+    this.burst(0.3 + g * 0.2, (0.05 + g * 0.09) * a.k, 1500, a.pan, 0.7, false, 0.06);
+  }
   chime() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.5, 0.13, 'sine', i * 0.11)); }
   fanfare() { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.8, 0.13, 'triangle', i * 0.14)); }
 }

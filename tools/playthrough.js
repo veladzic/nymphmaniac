@@ -13,7 +13,7 @@
     a2: f => f.species === 'aesche' && f.len >= 40, c1: f => f.lie.type === 'Rinne', k2: f => f.species === 'saibling', k3: f => f.len >= 48,
     g1: f => f.species === 'marmorata' && !f.old, g2: f => f.len >= 42 && !f.old, g3: f => f.old, q1: f => f.species === 'saibling',
     f2: f => f.species === 'saibling' && f.len >= 34, f3: f => f.lie.type === 'Kissen', o3: f => f.species === 'bachforelle' && f.len >= 45,
-    s1: f => f.species === 'seeforelle', s2: f => f.species === 'seeforelle' && f.len >= 60, u1: f => f.species === 'barbe', u3: f => f.species === 'barbe' && f.len >= 60,
+    s1: f => f.species === 'seeforelle', s2: f => f.species === 'seeforelle' && f.len >= 60, s4: f => f.len >= 40, u1: f => f.species === 'barbe', u3: f => f.species === 'barbe' && f.len >= 60,
     p1: f => f.lie.type === 'Kante', p3: f => f.len >= 54, v2: f => f.species === 'regenbogen' && f.len >= 52, v3: f => f.len >= 50,
     x2: f => f.species === 'aesche' && f.len >= 46, e2: f => f.lie.type === 'Tasche', e3: f => f.len >= 56, m1: f => f.species === 'huchen',
     m2: f => f.len >= 55, m3: f => f.species === 'huchen' && f.len >= 100,

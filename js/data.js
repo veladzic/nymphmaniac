@@ -64,6 +64,8 @@ export const FLIES = [
     desc: "Der Körper hängt im Oberflächenfilm wie ein Insekt beim Schlüpfen. Für Fische, die knapp unter der Oberfläche fressen." },
   { id: 'stimu', dry: true, name: 'Stimulator', level: 16, imitates: ['stone'], attractor: 0.4, sink: 1, col: '#d08a2a', bead: '#d08a2a', big: 0.3,
     desc: "Groß, buschig, orange. Imitiert die erwachsene Steinfliege – ein Bissen, für den auch große Forellen hochkommen." },
+  { id: 'maus', dry: true, nacht: true, name: 'Maus', level: 18, imitates: [], attractor: 0.5, sink: 1, col: '#5a4a3a', bead: '#6a5847', big: 0.3,
+    desc: "Ein Büschel Hirschhaar in Mausform, so groß wie ein Daumen. Am Tag ein Scherz, über den kein Fisch lacht – im Dunkeln das Einzige, was den ganz Großen aus dem Kolk holt." },
   { id: 'wulff', dry: true, name: 'Royal Wulff', level: 22, imitates: [], attractor: 0.9, sink: 1, col: '#b02a2a', bead: '#b02a2a',
     desc: "Rot, Pfauengras, weiße Flügel. Imitiert nichts – und wird im schnellen Wasser trotzdem genommen, weil man sie einfach sieht." },
 ];
@@ -329,6 +331,9 @@ export const REVIERE = [
       { id: 's1', text: "Fange eine Seeforelle", test: s => (s.sp.seeforelle || 0) >= 1 },
       { id: 's2', text: "Fange eine Seeforelle ab 60 cm", test: s => (s.spMax.seeforelle || 0) >= 60 },
       { id: 's3', text: "Fange 6 Fische auf die passende Nymphe (vorher Stein umdrehen)", test: s => s.matched >= 6 },
+      // Solange sie offen ist, kommt man hier nur nachts an - wie beim Moorbach das Licht.
+      // Passt zum Revier: Wo die Grossen ziehen, ziehen sie im Dunkeln.
+      { id: 's4', text: "Fange bei Nacht einen Fisch ab 40 cm", light: ['nacht'], test: s => (s.nacht40 || 0) >= 1 },
     ],
   },
   {

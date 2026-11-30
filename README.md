@@ -312,9 +312,58 @@ Im Winter ist es also dreizehneinhalb Stunden dunkel und im Sommer sechs – das
 
 **Bewölkung ist Wetter, keine Tageszeit.** Sie wird weiter gewürfelt (26 %) und legt sich bei Tag über die Stimmung; nachts gilt sie nicht, zwei Dunkelheiten wären eine zu viel.
 
-Gewürfelt wird die Ankunft mit 28 % Morgen, 27 % Mittag, 27 % Abend und **18 % Nacht**. Die Nacht ist das Besondere; wer nur eine Stunde Zeit hat, soll nicht jedes zweite Mal im Dunkeln stehen.
+Gewürfelt wird die Ankunft mit 28 % Morgen, 27 % Mittag, 27 % Abend und **18 % Nacht**. Die Nacht ist das Besondere; wer nur eine Stunde Zeit hat, soll nicht jedes zweite Mal im Dunkeln stehen. In Staffel 1 fällt sie ganz aus, die übrigen drei teilen ihren Anteil unter sich auf (je rund 33 %) – warum, steht unter „Nachtangeln“.
 
 Verlangt eine offene **Aufgabe** oder das Revier selbst eine Stimmung (die Nebelstrecke steht auf Morgennebel, „Fange 2 Fische im Morgennebel oder Abendlicht"), kommt man zu der Stunde an, zu der sie herrscht – und zwar im ersten Viertel des Fensters, damit sie nicht gleich wieder kippt. Bewölkung fällt dabei aus, sie würde das verlangte Licht überdecken. Über 128 000 Proben trifft die Ankunftszeit in allen vier Jahreszeiten genau die gewünschte Stimmung; die erste Fassung verfehlte sie in 0,36 % der Fälle, immer um dieselbe Minute – der Rand des Fensters zählt noch zur Stimmung davor.
+
+### Nachtangeln
+
+**In Staffel 1 wird es nicht Nacht.** Opas Strecke fischt man bei Tag; die Nacht gehört den späteren Staffeln, denn erst dort stehen die großen Fische. Ein Anfänger mit lauter Fischen unter 30 cm stünde sonst eine Stunde im Dunkeln vor einem Fluss, in dem nichts geht.
+
+#### Nur die Großen sind draußen
+
+Nachts frisst kein Fisch besser als am Tag – nur die Kleinen fressen gar nicht mehr. Die Bissrate wird mit einem Faktor nach Länge multipliziert, und wer unter 32 cm hat, kommt überhaupt nicht mehr an die Oberfläche:
+
+| Länge | 25 cm | 30 cm | 35 cm | 40 cm | 45 cm | ab 50 cm |
+|---|---|---|---|---|---|---|
+| Faktor | 0,12 | 0,28 | 0,46 | 0,66 | 0,87 | 1,00 |
+
+Der Faktor erreicht bewusst nie mehr als 1. Wäre die Nacht obendrein ergiebiger als der beste Tag, wäre sie keine Wahl mehr, sondern die einzig richtige Antwort – und eine Bedingung, die man immer nimmt, ist keine Bedingung.
+
+#### Den Biss hört man
+
+Tagsüber sieht man ihn: der Ring auf dem Wasser, der Sighter, der stoppt, der Indikator, der eintaucht, und mit Bisshilfe die Lupe, die aufleuchtet. **Nachts fällt das alles weg.** Kein Ring, kein Aufleuchten, kein Rütteln aus der Hilfe – stattdessen ein **Schmatzen** draußen im Dunkeln, aus der Richtung, in der die Fliege treibt, und je größer der Fisch, desto tiefer und lauter. Ein Fisch von 60 cm schmatzt eine Oktave unter einem von 30.
+
+Dafür bleibt mehr Zeit: Das Bissfenster ist nachts **1,4-mal so lang**, weil man auf ein Geräusch langsamer reagiert als auf etwas, das man kommen sah. Gemessen an einer 52er Bachforelle:
+
+| | Trockenfliege | Euro-Nymphe |
+|---|---|---|
+| Mittag | 1,39 s, Lupe leuchtet | 1,26 s, Lupe leuchtet |
+| Nacht | 2,22 s, nichts leuchtet | 2,02 s, nichts leuchtet |
+
+#### Und man wirft schlechter
+
+Man sieht weder das Ziel noch, wo die Fliege aufkommt. Der Streuradius des Wurfs steigt deshalb um 0,14 m – auf kurze Distanz von 0,10 auf 0,24 m, also mehr als das Doppelte. Das ist der Preis der Nacht, der nicht an den Reflexen hängt: Wer im Dunkeln den großen Fisch will, wirft dafür öfter daneben.
+
+#### Die Maus
+
+Eine neue Trockenfliege ab Stufe 18: ein Büschel Hirschhaar in Mausform, so groß wie ein Daumen. Am Tag die schlechteste Fliege im ganzen Spiel, nachts die mit Abstand beste – und zwar nur für Fische über 40 cm.
+
+Gemessen als Summe der Bissraten über den ganzen sichtbaren Besatz des Seeauslaufs (je 12 Aufbauten):
+
+| | Rate | davon ab 40 cm | Anteil | Steiger |
+|---|---|---|---|---|
+| Mittag, Stimulator | 11,19 | 7,24 | 65 % | 11,5 |
+| Mittag, Royal Wulff | 8,60 | 4,50 | 52 % | 10,7 |
+| Mittag, Maus | 2,55 | 1,13 | 44 % | 12,1 |
+| **Nacht, Maus** | **11,56** | **11,03** | **95 %** | 8,6 |
+| Nacht, Royal Wulff | 4,07 | 3,53 | 87 % | 7,8 |
+
+Die Nacht mit der Maus bringt also **genauso viele Bisse wie die beste Tagfliege** – aber 95 % davon von Fischen ab 40 cm statt 65 %. Und es steigen von vornherein weniger Fische (8,6 statt 11,5), weil die Kleinen unten bleiben. Weniger Fische, größere Fische: Genau das soll die Nacht sein.
+
+Die erste Fassung rechnete die Maus 2,4-mal so ergiebig wie die beste Tagfliege. Das ist keine Alternative mehr, sondern die Lösung – jeder hätte ab Stufe 18 nur noch nachts gefischt.
+
+Am Seeauslauf („Wo die Großen ziehen") steht dafür eine eigene Aufgabe: **Fange bei Nacht einen Fisch ab 40 cm.** Solange sie offen ist, kommt man dort nur nachts an – nach derselben Regel, nach der der Moorbach auf Morgennebel steht.
 
 ### Die Nacht
 
@@ -510,7 +559,7 @@ Stärke des Fischs = Kampfwert der Art × (Länge / 40 cm)^1,1.
 
 XP je Fisch = Länge in cm × Artwert (Bachforelle und Regenbogen 1,0 · Saibling 1,2 · Äsche 1,3 · Barbe 1,4 · Seeforelle 1,6 · Marmorata 2,0 · Huchen 2,4). Dazu kommen, jeweils einzeln addiert: ohne Bisshilfe +25 % des Grundwerts, ohne Führungshilfe +15 %, ohne Wurfhilfe +5 XP, ohne „Klare Sicht“ +30 XP, je erfüllter Aufgabe 60 XP × Staffelnummer, der Alte +300 XP. Das Fangbild schlüsselt die Punkte auf; Stand und Bedarf stehen im HUD („Stufe 4 · 345 / 400 XP“) und in den Einstellungen unter „Punkte & Stufen“.
 
-Es gibt 30 Stufen. Bis zur nächsten Stufe braucht man `160 + 60 × Stufe` XP, höchstens 640 (ab Stufe 8 gleichbleibend). Mit dem Durchspiel-Bot (`tools/playthrough.js`, 50 Läufe) gemessen: Staffel 1 endet etwa mit Stufe 10, Staffel 2 mit 15, Staffel 3 mit 22, Staffel 4 mit 30. **Nach den halbierten Raubtieren, dem Album und dem Wind noch einmal nachgerechnet** – dieselbe Kurve, 50 von 50 Läufen spielen alles durch, 89 Fische im Median, 57 Aufgaben, keine fehlende Seite, keine Warnung. Was der Bot dabei nicht sieht: Er setzt den Fisch direkt in den Kescher, wirft also nie – die Ungenauigkeit durch Wind und die XP aus dem Album stecken in diesen Zahlen nicht.
+Es gibt 30 Stufen. Bis zur nächsten Stufe braucht man `160 + 60 × Stufe` XP, höchstens 640 (ab Stufe 8 gleichbleibend). Mit dem Durchspiel-Bot (`tools/playthrough.js`, 50 Läufe) gemessen: Staffel 1 endet etwa mit Stufe 10, Staffel 2 mit 15, Staffel 3 mit 22, Staffel 4 mit 30. **Nach den halbierten Raubtieren, dem Album und dem Wind noch einmal nachgerechnet** – dieselbe Kurve, 50 von 50 Läufen spielen alles durch, 89 Fische im Median, 57 Aufgaben, keine fehlende Seite, keine Warnung. **Mit der Uhr und der Nachtaufgabe am Seeauslauf** (20 Läufe) rückt Staffel 2 auf Stufe 16 und Staffel 3 auf 23 – die eine zusätzliche Aufgabe bringt ein Level mehr, 94 Fische, 58 Aufgaben, 20 von 20 spielen alles durch, keine Warnung, kein Fehler. Staffel 1 und das Ende bei 30 stehen unverändert. Was der Bot dabei nicht sieht: Er setzt den Fisch direkt in den Kescher, wirft also nie – die Ungenauigkeit durch Wind und die XP aus dem Album stecken in diesen Zahlen nicht.
 
 ### Freischaltung
 

@@ -211,7 +211,7 @@ function enterRevier(i, keep) {
   // die Stimmung nicht gleich wieder kippt. Bewoelkung faellt dabei aus: sie wuerde das
   // verlangte Licht ueberdecken.
   const ql = rv.quests.find(q => q.light && !save.quests[q.id]), lset = ql ? ql.light : rv.lights;
-  const wunsch = lset ? pick(lset) : wuerfelLicht();
+  const wunsch = lset ? pick(lset) : wuerfelLicht(rv);
   cond = { clarity: pick(rv.clarity), uhr: uhrFuerLicht(wunsch, rv.season, !!lset), bedeckt: !lset && Math.random() < BEDECKT_P, wind: windWuerfeln(rv), sampled: false, hatch: null, hatchWait: 25 + Math.random() * 40 };
   cond.light = LIGHTS.find(l => l.id === lichtJetzt());
   const ins = [...rv.insects].sort(() => Math.random() - 0.5);
@@ -251,6 +251,11 @@ function enterRevier(i, keep) {
   sndRocks = river.rocks.map(k => ({ x: k.x, z: k.z, k: Math.min(1, k.r * 1.6) * Math.min(1.4, river.speedAt(k.x, k.z) + 0.2) }));
   applyRig();
   updateHUD(); updateTip();
+  // Wer nachts ankommt, bekommt nicht den Lichtwechsel-Hinweis zu sehen - der faellt nur
+  // beim Wechsel. Also hier: einmal sagen, was anders ist, und ab Stufe 18 auch, womit.
+  if (nacht() && S.mode !== 'title') toast(save.level >= 18
+    ? T('Nacht am Wasser. Die Kleinen schlafen, die Großen jagen – den Biss hörst du nur. Im Dunkeln fängt die Maus.')
+    : T('Nacht am Wasser. Die Kleinen schlafen, die Großen jagen – den Biss hörst du nur.'), 6000);
   persist();
 }
 function makeFish(lie, old) {
@@ -372,7 +377,29 @@ const windBoe = () => { const w = cond && cond.wind; return w ? w.boe * w.v * wi
 // Uhr weiter. Wer im Abendlicht ankommt, sieht es von selbst Nacht werden; das ist der
 // ganze Sinn der Sache. Gewuerfelt wird daneben nur noch die Bewoelkung, denn die ist
 // Wetter und keine Tageszeit.
-const wuerfelLicht = () => { let r = Math.random(); for (const [id, p] of LICHT_W) { r -= p; if (r <= 0) return id; } return 'mittag'; };
+// ---------- Nachts ----------
+// Nachts frisst kein Fisch besser als am Tag - nur die Kleinen fressen gar nicht mehr.
+// Ein Fisch von 30 cm nimmt noch mit 28 % seiner Tagesrate, einer ab 50 cm mit voller.
+// Das ist die ganze Regel; den Rest macht die Rate, die ohnehin schon aus Passung,
+// Driftguete und Licht entsteht. Die Nacht bringt damit weniger Fische als der beste
+// Tag - aber fast nur grosse. Waere sie obendrein ergiebiger, waere sie keine Wahl mehr,
+// sondern die einzig richtige Antwort.
+const nacht = () => !!cond && cond.light.id === 'nacht';
+const NACHT_MASS = 32;                       // darunter bleibt ein Fisch nachts unten
+const nachtK = f => !nacht() ? 1 : Math.pow(clamp((f.len - 20) / 28, 0.1, 1), 1.25);
+const darfSteigen = f => !nacht() || f.len >= NACHT_MASS;
+
+// In Staffel 1 wird es nicht Nacht. Opas Strecke fischt man bei Tag; die Nacht gehoert
+// den spaeteren Staffeln - dort stehen die grossen Fische, und erst mit ihnen lohnt sie
+// sich. Ein Anfaenger mit lauter Fischen unter 30 cm staende sonst eine Stunde im
+// Dunkeln vor einem Fluss, in dem nichts geht.
+const wuerfelLicht = rv => {
+  const w = LICHT_W.filter(([id]) => id !== 'nacht' || rv.season >= 2);
+  const tot = w.reduce((a, [, p]) => a + p, 0);
+  let r = Math.random() * tot;
+  for (const [id, p] of w) { r -= p; if (r <= 0) return id; }
+  return 'mittag';
+};
 // Was gerade herrscht: die Uhr sagt die Tageszeit, die Wolkendecke legt sich darueber.
 // Bedeckt gilt nur bei Tag - nachts ist ohnehin dunkel, und zwei Dunkelheiten sind eine zu viel.
 function lichtJetzt() {
@@ -387,7 +414,10 @@ function setzLicht(id, sag) {
   cond.light = LIGHTS.find(l => l.id === id) || LIGHTS[1];
   world.setLicht(REVIERE[save.revier], cond);
   sfx.setRiver(REVIERE[save.revier].speed, id);
-  if (sag && vor !== id) toast(id === 'nacht' ? T('Es ist dunkel geworden.') : vor === 'nacht' ? T('Es wird hell.') : T('Das Licht dreht: {0}.', T(cond.light.name)), 3600);
+  // Wird es Nacht, gehen die Kleinen runter: Oben soll nur noch stehen, was im Dunkeln jagt.
+  if (id === 'nacht') for (const f of fish) if (f.rise && !darfSteigen(f)) { f.rise = false; f.riseT = 60 + Math.random() * 180; }
+  if (sag && vor !== id) toast(id === 'nacht' ? T('Es ist dunkel geworden. Den Biss siehst du jetzt nicht mehr – du hörst ihn.')
+    : vor === 'nacht' ? T('Es wird hell.') : T('Das Licht dreht: {0}.', T(cond.light.name)), id === 'nacht' ? 5200 : 3600);
   updateHUD();
   saveCond();
 }
@@ -849,6 +879,9 @@ function flyMatch(fly, f) {
   // jede Fliege, die man besitzt, waere dann keine Entscheidung, sondern eine Strafe
   // ohne Ausweg - und steigen tut dort ohnehin kein Fisch (siehe makeFish).
   if (cond.hatch && hasDry()) m += fly.dry ? (fly.imitates.includes(cond.hatch.ins) ? 0.65 : -0.18) : -0.28;
+  // Die Maus ist eine Nachtfliege: im Dunkeln unwiderstehlich fuer die Grossen, am Tag
+  // treibt da ein Stueck Hirschhaar von der Groesse eines Daumens ueber dem Fisch.
+  if (fly.nacht) m += nacht() ? (f.len > 40 ? 0.25 : -0.1) : -0.9;
   if (fly.loves && fly.loves.includes(f.species)) m += 0.3;
   if (f.len > 45) m += fly.big || 0;
   return clamp(m, 0.12, 1.6);
@@ -879,7 +912,10 @@ function castAim(dist) {
   const tx = h.x + u.ux * dd, tz = h.z + u.uz * dd;
   // Je weiter ueber der bequemen Weite der Rute, desto weniger genau - quadratisch, nicht linear
   const over = Math.max(0, dd - b.best) / Math.max(0.1, b.max - b.best);
-  return { tx, tz, dd, over, spread: 0.1 + over * over * 0.6 + windBoe(), drift: windDrift(u.ux, u.uz, dd), ok: river.depthAt(tx, tz) >= 0.1 };
+  // Nachts trifft man schlechter: Man sieht weder das Ziel noch, wo die Fliege aufkommt.
+  // Das ist der Preis der Nacht, der nicht an den Reflexen haengt - wer im Dunkeln den
+  // doppelten Fang will, muss dafuer auch doppelt so oft daneben werfen.
+  return { tx, tz, dd, over, spread: 0.1 + over * over * 0.6 + windBoe() + (nacht() ? 0.14 : 0), drift: windDrift(u.ux, u.uz, dd), ok: river.depthAt(tx, tz) >= 0.1 };
 }
 function aimStart(cx, cy) {
   const pt = world.screenToWater(cx, cy);
@@ -1127,7 +1163,7 @@ function updateDrift(dt) {
       if (f.old && (f.match < 1.0 || S.q < 0.9)) continue;
       const sp = SPECIES[f.species], tp = curTippet();
       const take = 1 + (tp.take - 1) * (0.5 + sp.shy) * (1 - cond.clarity * 0.4);
-      const rate = (dry ? 2.2 : indi ? 1.35 : 1.5) * f.match * S.q * S.q * cond.light.act * take * (1.15 - sp.shy * 0.3);
+      const rate = (dry ? 2.2 : indi ? 1.35 : 1.5) * f.match * S.q * S.q * cond.light.act * nachtK(f) * take * (1.15 - sp.shy * 0.3);
       if (Math.random() < rate * dt) { startBite(f); return; }
     }
   }
@@ -1136,12 +1172,22 @@ function updateDrift(dt) {
   if (n.z > S.pz + 3.2 || S.swingT > 1.3) endDrift();
 }
 function startBite(f) {
-  const sp = SPECIES[f.species];
+  const sp = SPECIES[f.species], dunkel = nacht();
   S.bite = { fish: f, t: 0, win: (0.95 - sp.shy * 0.3) * (save.set.help ? 1.2 : 1) + (save.revier === 0 ? 0.3 : 0) };
   if (rigMode() === 'indi') S.bite.win *= curInd().sens * (S.indSunk ? 0.35 : S.indLow ? 0.8 : 1);   // je nach Indikator sieht man den Biss besser oder schlechter
-  if (isDry()) { S.bite.win *= 1.1; world.splash(S.nymph.x, S.nymph.z, 0.7); sfx.rise(S.nymph.x, S.nymph.z); }                // der Fisch nimmt sichtbar an der Oberflaeche
-  sfx.bite();
-  if (save.set.help) { vibrate(60); $('lupeWrap').classList.add('bite'); }
+  if (isDry()) { S.bite.win *= 1.1; world.splash(S.nymph.x, S.nymph.z, 0.7); if (!dunkel) sfx.rise(S.nymph.x, S.nymph.z); }    // der Fisch nimmt sichtbar an der Oberflaeche
+  if (dunkel) {
+    // Nachts sieht man den Biss nicht - man hoert ihn: ein Schmatzen draussen im Dunkeln,
+    // und je groesser der Fisch, desto tiefer und naeher klingt es. Kein Ring, keine Lupe,
+    // kein Aufleuchten. Dafuer bleibt mehr Zeit - auf ein Geraeusch reagiert man langsamer
+    // als auf etwas, das man kommen sah, und der Anhieb ins Nichts waere sonst die Regel.
+    S.bite.win *= 1.4;
+    sfx.schmatz(S.nymph.x, S.nymph.z, f.len);
+    vibrate(90);
+  } else {
+    sfx.bite();
+    if (save.set.help) { vibrate(60); $('lupeWrap').classList.add('bite'); }
+  }
   if (save.tut < 3) save.tut = 2;
   updateTip();
 }
@@ -1315,6 +1361,7 @@ function landed(f) {
   if (save.sel.bead >= 4 && !isDry()) inc('tung4');
   if (fly.attractor <= 0.1) inc('natural');
   if (cond.light.id === 'morgen' || cond.light.id === 'abend') inc('dusk');
+  if (nacht()) { inc('nacht'); if (f.len >= 40) inc('nacht40'); }
   st.sumLen = (st.sumLen || 0) + f.len;
   st.streak = (st.streak || 0) + 1; st.best = Math.max(st.best || 0, st.streak);
   if (f.old) st.old++;
@@ -2242,6 +2289,7 @@ function frame(now) {
         if (f.riseT <= 0) {
           // Im Schlupf nur bis zur Obergrenze hochlassen - nach unten immer
           if (cond.hatch && !f.rise && rising() >= cond.hatch.max) f.riseT = 20 + Math.random() * 50;
+          else if (!f.rise && !darfSteigen(f)) f.riseT = 60 + Math.random() * 180;   // nachts bleiben die Kleinen unten
           else { f.rise = !f.rise; f.riseT = f.rise ? 150 + Math.random() * 150 : (200 + Math.random() * 200) / cond.light.act * leeWarten(f); f.ringT = 0.6; }
           if (f.rise && !S.riseHint && !isDry() && S.mode === 'idle' && save.tut >= 4 && Math.hypot(f.x - S.px, f.z - S.pz) < 13) { S.riseHint = true; toast(T("Ein Fisch steigt! Steigende Fische nehmen nur die Trockenfliege – wechsle im Rig die Rute."), 5200); }
         }
@@ -2330,7 +2378,7 @@ function frame(now) {
   world.setAim(S.mode === 'idle' ? S.aim : null);
   if (S.mode === 'drift') {
     const k = isEuro() ? TP.y / (TP.y + S.nymph.d + 1e-4) : 1;
-    world.setEntry(TP.x + (S.nymph.x - TP.x) * k, TP.z + (S.nymph.z - TP.z) * k, S.bite && save.set.help ? 'bite' : (isEuro() ? Math.abs(S.g) < 0.4 : S.g < 0.4) ? 'ok' : S.g < 0 ? 'slack' : 'drag');
+    world.setEntry(TP.x + (S.nymph.x - TP.x) * k, TP.z + (S.nymph.z - TP.z) * k, S.bite && save.set.help && !nacht() ? 'bite' : (isEuro() ? Math.abs(S.g) < 0.4 : S.g < 0.4) ? 'ok' : S.g < 0 ? 'slack' : 'drag');
   } else world.setEntry(0, 0, null);
   S.yaw += (K.tl - K.tr) * 1.7 * dt;
   // Die Kamera folgt von selbst: im Wurf dem Ziel, in der Drift der Fliege, im Drill dem Fisch - weich nachgefuehrt
@@ -2475,4 +2523,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, nacht, nachtK, darfSteigen, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
