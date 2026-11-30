@@ -1,6 +1,6 @@
 // 3D-Welt v2: realistischeres Wasser, Licht & Schatten, Vegetation, Felsen, Berge, Angler, Fische
 import * as THREE from './three.module.min.js';
-import { makeRiver, mulberry32, vnoise, LANE_X } from './river.js';
+import { makeRiver, mulberry32, vnoise, LANE_X, Z_BRUECKE } from './river.js';
 import { LOOK as FISH_LOOK } from './fishart.js';
 import { Fauna } from './fauna.js';
 
@@ -1779,6 +1779,14 @@ export class World {
       else if (hl < 0.03) { tmp.setRGB(1, 1, 1).lerp(bedTint, Math.min(1, -hl / 1.3)).multiplyScalar(0.95 + n * 0.2); wP = 1; }
       else if (rv.cliff && hl > 1.0) { const top = hl > rv.bankMax * 0.86 ? 0.85 : 0; tmp.setRGB(1, 1, 1).multiplyScalar(0.7 + n * 0.3 + vnoise(x * 0.2, h * 0.9) * 0.3).lerp(grassTint, top); wR = 1 - top; wG = top; }
       else { const g = smooth(0.22, 0.5, hl + (n - 0.5) * 0.25); tmp.setRGB(1.04, 1.02, 0.98).lerp(_c.copy(grassTint).multiplyScalar(0.8 + fbm(x * 0.12, z * 0.12) * 0.45), g); wG = g; wP = 1 - g; }
+      // Kiesplatz und Trampelpfad: dort liegt der Kies frei. Der Rand franst aus, sonst
+      // saehe der Weg wie mit dem Lineal gezogen aus - und ausgetreten wird nie gerade.
+      const zu = river.zugang(x, z);
+      if (zu) {
+        const kk = Math.min(1, zu.k * (0.78 + 0.34 * vnoise(x * 1.6 + 3, z * 1.6)));
+        tmp.lerp(_c.setRGB(1.02, 1.0, 0.95).multiplyScalar(0.84 + n * 0.3), kk);
+        wP = wP * (1 - kk) + kk; wG *= 1 - kk; wR *= 1 - kk;
+      }
       cols[i * 3] = tmp.r * tint[0]; cols[i * 3 + 1] = tmp.g * tint[1]; cols[i * 3 + 2] = tmp.b * tint[2];
       wgt[i * 3] = wG; wgt[i * 3 + 1] = wP; wgt[i * 3 + 2] = wR;
     }
@@ -1929,6 +1937,7 @@ export class World {
       _po.set(x, h - 0.04, z);
       _sc.set(r * (1 + rnd() * 0.25), r * (0.85 + rnd() * 0.35) * 0.8, r * (1 + rnd() * 0.25));
       _qt.setFromEuler(_eu.set(0, rnd() * 6.3, 0));
+      const zud = river.zugang(x, z); if (zud && zud.k > 0.3) continue;   // erst nach allen Zufallszahlen: die Reihenfolge muss stehen bleiben
       (deco.get(g) || deco.set(g, []).get(g)).push(_mx.clone().compose(_po, _qt, _sc));
     }
     for (const [g, list] of deco) {
@@ -2015,12 +2024,21 @@ export class World {
     };
     const obst = this.obst = [];   // Baeume und Buesche als Kreise: die Kamera weicht ihnen aus
     const block = (list, r) => { for (const q of list) obst.push({ x: q.x, z: q.z, r2: (r * q.s + 0.45) ** 2 }); return list; };
+    // Kein Baum haengt ueber dem Weg. Gepruefter Abstand ist der, mit dem die Kamera
+    // rechnet: Reicht der Schirm bis auf den Pfad, steckt sie beim Hinuntergehen im Laub
+    // und blendet auf die Sicht des Anglers um - der Weg waere dann ein Tunnel. Gras und
+    // Farn duerfen bleiben, die stehen unter der Kamera.
+    const wegFrei = (q, r) => river.zugangD(q.x, q.z) > r * q.s + 1.0;
     const clearOf = (q, r, m = 1.2) => Math.abs(river.off(q.x, q.z)) - river.halfW >= m + r * q.s + 0.45;   // der Angler (bis 1 m an Land) steht nie im Laub; im Wald darf es enger zugehen
     const spots = (n, place) => { const l = []; for (let i = 0; i < n * 4 && l.length < n; i++) { const q = place(); if (q) { q.ry = rnd() * 6.3; l.push(q); } } return l; };
-    const bankSpot = (minO, maxO, pw, zMin = Z0 + 4) => {
+    const bankSpot = (minO, maxO, pw, zMin = Z0 + 4, frei = 0) => {
       const side = rnd() < 0.5 ? -1 : 1, z = zMin + rnd() * (Z1 - zMin - 3), x = river.cx(z) + side * (river.halfW + minO + Math.pow(rnd(), pw) * (maxO - minO));
       const h = river.heightAt(x, z);
       if (rv.cliff && h > 1.3 && h < rv.bankMax * 0.84) return null;
+      // Auf dem Kies und in der ausgetretenen Spur waechst nichts. Diese eine Zeile haelt
+      // Baeume, Jungwuchs, Buesche, Gras, Farne, Schilf und Laub zugleich vom Weg - sie
+      // kommen alle hier durch.
+      const zu = river.zugang(x, z, frei); if (zu && zu.k > 0.22) return null;
       return { x, z, y: h, side };
     };
     const shade = () => { const b = 0.78 + rnd() * 0.4; return new THREE.Color(b * (0.88 + rnd() * 0.2), b, b * (0.8 + rnd() * 0.25)); };
@@ -2068,12 +2086,12 @@ export class World {
     // waere schlimmer als gar keines.
     const treeSpots = [];
     for (let v = 0; v < 2; v++) {
-      const list = spots(Math.ceil(nC / 2), () => { const q = bankSpot(3.2, 40, 1.3); if (!q) return null; q.y -= 0.2; q.s = 1.0 + rnd() * 1.15; q.sy = 0.9 + rnd() * 0.4; q.c = shade(); return clearOf(q, 2.4) ? q : null; });
+      const list = spots(Math.ceil(nC / 2), () => { const q = bankSpot(3.2, 40, 1.3); if (!q) return null; q.y -= 0.2; q.s = 1.0 + rnd() * 1.15; q.sy = 0.9 + rnd() * 0.4; q.c = shade(); return clearOf(q, 2.4) && wegFrei(q, 2.4) ? q : null; });
       block(list, 2.4); inst(spruceTrunk(), barkMat, list); inst(spruceGeo(rnd), needleMat, list, { color: true, depth: needleDepth });
       for (const q of list) treeSpots.push({ x: q.x, z: q.z, y: q.y, s: q.s, leaf: false });
     }
     if (nL) for (let v = 0; v < 2; v++) {
-      const list = spots(Math.ceil(nL / 2), () => { const q = bankSpot(3.4, 32, 1.5); if (!q) return null; q.y -= 0.15; q.s = 1.0 + rnd() * 0.9; q.sy = 0.9 + rnd() * 0.3; q.c = shade(); return clearOf(q, 2.0) ? q : null; });
+      const list = spots(Math.ceil(nL / 2), () => { const q = bankSpot(3.4, 32, 1.5); if (!q) return null; q.y -= 0.15; q.s = 1.0 + rnd() * 0.9; q.sy = 0.9 + rnd() * 0.3; q.c = shade(); return clearOf(q, 2.0) && wegFrei(q, 2.0) ? q : null; });
       block(list, 2.0); inst(leafTrunk(rnd), barkMat, list); inst(crownGeo(rnd, 2.2, 4.7, 90, 1.5), leafMat, list, { color: true, depth: leafDepth, mul: crownMul });
       for (const q of list) treeSpots.push({ x: q.x, z: q.z, y: q.y, s: q.s, leaf: true });
     }
@@ -2084,7 +2102,7 @@ export class World {
       const list = spots(Math.round(130 * vk * forest), () => {
         const q = bankSpot(1.4, 15, 1.4); if (!q) return null;
         q.y -= 0.12; q.s = 0.45 + rnd() * 0.5; q.sy = 0.85 + rnd() * 0.45; q.c = shade();
-        return clearOf(q, 2.4, 0.6) ? q : null;
+        return clearOf(q, 2.4, 0.6) && wegFrei(q, 2.0) ? q : null;
       });
       block(list, 2.0); inst(spruceTrunk(), barkMat, list); inst(spruceGeo(rnd), needleMat, list, { color: true, depth: needleDepth });
       for (const q of list) treeSpots.push({ x: q.x, z: q.z, y: q.y, s: q.s, leaf: false });
@@ -2095,7 +2113,7 @@ export class World {
         const nah = spots(Math.round(110 * vk * forest), () => {
           const q = bankSpot(1.6, 13, 1.5); if (!q) return null;
           q.y -= 0.12; q.s = 0.62 + rnd() * 0.5; q.sy = 0.95 + rnd() * 0.35; q.c = shade();
-          return clearOf(q, 2.0, 0.6) ? q : null;
+          return clearOf(q, 2.0, 0.6) && wegFrei(q, 1.7) ? q : null;
         });
         block(nah, 1.7); inst(leafTrunk(rnd), barkMat, nah); inst(crownGeo(rnd, 2.2, 4.7, 90, 1.5), leafMat, nah, { color: true, depth: leafDepth, mul: crownMul });
         for (const q of nah) treeSpots.push({ x: q.x, z: q.z, y: q.y, s: q.s, leaf: true });
@@ -2117,7 +2135,7 @@ export class World {
       splash: (x, z, k) => this.splash(x, z, k) });
     inst(crownGeo(rnd, 0.72, 0.5, 18, 0.9), leafMat, block(spots(Math.floor(190 * clamp(rv.trees + 0.3, 0.4, 1.2) * vk * forest * (win ? 0.35 : 1)), () => {
       const q = bankSpot(0.9, 17, 1.7); if (!q || q.y < 0.3) return null;
-      q.y -= 0.05; q.s = 0.7 + rnd() * 1.1; q.sy = 0.8 + rnd() * 0.4; q.c = shade(); return clearOf(q, 1.1) ? q : null;
+      q.y -= 0.05; q.s = 0.7 + rnd() * 1.1; q.sy = 0.8 + rnd() * 0.4; q.c = shade(); return clearOf(q, 1.1) && wegFrei(q, 1.1) ? q : null;
     }), 1.1), { color: true, depth: leafDepth, mul: crownMul });
     // Bodenbewuchs: Grasbueschel, Farne unter den Baeumen, hohes Gras an der Wasserkante
     const sway = (tex, amp) => {
@@ -2183,9 +2201,197 @@ export class World {
       scatter(litter, cardMat(this.tex.leaf), Math.round(2600 * mob), () => { const q = bankSpot(-0.2, 13, 1.7, -78); return !q || q.y < 0.26 ? null : q; },
         () => { const z = 0.8 + rnd() * 1.4; return [z, 1]; }, [3.0, 1.9, 0.18]);
     }
+    this.buildZugang(river, rv, C, obst);
     veg.visible = this.hi; this.grass = veg; this.env.add(veg);
     // bedeckt streut der Himmel diffus und traegt mehr, pralle Sonne weniger
     return river;
+  }
+
+  // Laedt das Automodell genau einmal und haelt Geometrie und Textur bereit. Die Geometrie
+  // wird dabei auf Kombimasse gezogen, und zwar je Achse statt gleichmaessig: Das Modell
+  // ist von 2010 und stilisiert - 2,4 m breit bei 1,4 m Hoehe. Mit einem einzigen Massstab
+  // waere es entweder zu breit oder zu flach; die Verhaeltnisse stimmen erst so.
+  autoModell() {
+    if (this._autoP) return this._autoP;
+    this._autoP = import('./vendor/GLTFLoader.js')
+      .then(({ GLTFLoader }) => new GLTFLoader().loadAsync('assets/auto.glb'))
+      .then(gl => {
+        let src = null; gl.scene.traverse(o => { if (o.isMesh && !src) src = o; });
+        if (!src) throw new Error('kein Netz in auto.glb');
+        const geo = src.geometry.clone();
+        geo.rotateX(-Math.PI / 2);   // das Modell steht z-hoch, die Welt y-hoch
+        geo.computeBoundingBox();
+        const s = new THREE.Vector3(); geo.boundingBox.getSize(s);
+        geo.scale(1.90 / s.x, 1.30 / s.y, 4.62 / s.z);
+        geo.computeBoundingBox();
+        const b = geo.boundingBox;
+        // Die Karosserie kommt auf Achshoehe: Das Modell hat keine Raeder, die setzt das
+        // Spiel darunter - sonst liegt ein Auto ohne Raeder im Gras.
+        geo.translate(-(b.min.x + b.max.x) / 2, 0.22 - b.min.y, -(b.min.z + b.max.z) / 2);
+        geo.computeVertexNormals();   // nach ungleichmaessigem Massstab stimmen die alten nicht mehr
+        const map = src.material && src.material.map;
+        if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; }
+        return { geometry: geo, map };
+      });
+    return this._autoP;
+  }
+
+  // Raeder, Dachtraeger und Rutenrohr. Das Modell bringt nur die Karosserie mit - ohne
+  // Raeder liegt sie im Gras, und ohne das Rohr auf dem Dach ist es irgendein Auto und
+  // nicht das eines Anglers.
+  autoZubehoer(auto, mat, box, lackC) {
+    const reifen = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16); reifen.rotateZ(Math.PI / 2);
+    const felge = new THREE.CylinderGeometry(0.17, 0.17, 0.228, 14); felge.rotateZ(Math.PI / 2);
+    const gummi = mat(0x2a2a2c, { ro: 0.96 }), felgeM = mat(0x8d9296, { ro: 0.4, me: 0.75, roh: true });
+    for (const sx of [-0.79, 0.79]) for (const sz of [1.36, -1.34]) {
+      const t = new THREE.Mesh(reifen, gummi); t.position.set(sx, 0.33, sz); t.castShadow = true; auto.add(t);
+      const f = new THREE.Mesh(felge, felgeM); f.position.set(sx * 1.012, 0.33, sz); auto.add(f);
+    }
+    const dkl = mat(0x33373a, { ro: 0.7 });
+    for (const sx of [-0.5, 0.5]) { const o = box(0.05, 0.07, 1.8, dkl); o.position.set(sx, 1.52, -0.45); o.castShadow = true; auto.add(o); }
+    const rohr = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.8, 10), mat(0x9c9a90, { ro: 0.45, me: 0.3 }));
+    rohr.rotation.x = Math.PI / 2; rohr.position.set(0.24, 1.61, -0.4); rohr.castShadow = true; auto.add(rohr);
+  }
+
+  // Der gebaute Kombi aus Quadern - Rueckfall, falls das Modell nicht laedt. Was ein Blech
+  // zum Blech macht, ist die Spiegelung; Lack und Glas nehmen darum die Umgebung auf. Und
+  // die Flanke ist nicht ein Brett von vorn bis hinten, sondern Schweller, Flanke,
+  // Zierleiste, Radlaeufe und eine Haube, die tiefer liegt als das Dach.
+  autoKasten(mat, box, lackC) {
+    const auto = new THREE.Group();
+    const lack = mat(lackC, { ro: 0.3, me: 0.5 });
+    const glas = mat(0x1b2327, { ro: 0.07, me: 0.92, roh: true });
+    const chrom = mat(0xc9ced1, { ro: 0.2, me: 0.9, roh: true });
+    const dkl = mat(0x33373a, { ro: 0.7 });
+    const A = (w, h, d, m, x, y, z, rx) => { const o = box(w, h, d, m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; o.castShadow = o.receiveShadow = true; auto.add(o); return o; };
+    A(1.80, 0.34, 4.26, lack, 0, 0.54, 0);                 // Schweller
+    A(1.86, 0.42, 4.22, lack, 0, 0.90, 0);                 // Flanke
+    A(1.88, 0.05, 4.10, dkl, 0, 1.10, 0);                  // Zierleiste: bricht das Brett
+    A(1.74, 0.10, 1.20, lack, 0, 1.14, 1.50);              // Motorhaube, tiefer als das Dach
+    A(1.70, 0.40, 2.45, glas, 0, 1.33, -0.58);             // Scheibenband
+    A(1.64, 0.09, 1.00, glas, 0, 1.26, 0.84, -0.95);       // Windschutzscheibe, geneigt
+    A(1.76, 0.12, 2.60, lack, 0, 1.55, -0.62);             // Dach
+    A(1.82, 0.20, 0.38, dkl, 0, 0.60, 2.06);               // Stossstange vorn
+    A(1.82, 0.20, 0.38, dkl, 0, 0.60, -2.06);              // hinten
+    A(1.42, 0.18, 0.08, dkl, 0, 1.00, 2.12);               // Kuehlergrill
+    A(0.52, 0.11, 0.03, mat(0xe8e6de, { ro: 0.6 }), 0, 0.78, 2.14);   // Kennzeichen
+    for (const sx of [-0.64, 0.64]) A(0.38, 0.17, 0.07, chrom, sx, 1.00, 2.13);              // Scheinwerfer
+    for (const sx of [-0.74, 0.74]) A(0.30, 0.32, 0.07, mat(0x8e2a22, { ro: 0.35 }), sx, 1.02, -2.12);   // Rueckleuchten
+    for (const sx of [-0.99, 0.99]) A(0.17, 0.10, 0.09, lack, sx, 1.26, 0.78);               // Spiegel
+    for (const sz of [1.44, -1.42]) A(1.92, 0.30, 1.00, dkl, 0, 0.70, sz);                   // Radlaeufe
+    const reifen = new THREE.CylinderGeometry(0.35, 0.35, 0.23, 16); reifen.rotateZ(Math.PI / 2);
+    const felge = new THREE.CylinderGeometry(0.21, 0.21, 0.24, 14); felge.rotateZ(Math.PI / 2);
+    const gummi = mat(0x2a2a2c, { ro: 0.96 }), felgeM = mat(0xb6bcbf, { ro: 0.35, me: 0.8, roh: true });
+    for (const sx of [-0.9, 0.9]) for (const sz of [1.44, -1.42]) {
+      const t = new THREE.Mesh(reifen, gummi); t.position.set(sx, 0.35, sz); t.castShadow = true; auto.add(t);
+      const f = new THREE.Mesh(felge, felgeM); f.position.set(sx * 1.01, 0.35, sz); auto.add(f);
+    }
+    // Dachtraeger mit Rutenrohr: das Einzige am Auto, das verraet, wer damit faehrt.
+    for (const sx of [-0.56, 0.56]) A(0.05, 0.08, 1.9, dkl, sx, 1.65, -0.5);
+    const rohr = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 2.9, 10), mat(0x9c9a90, { ro: 0.45, me: 0.3 }));
+    rohr.rotation.x = Math.PI / 2; rohr.position.set(0.26, 1.75, -0.45); rohr.castShadow = true; auto.add(rohr);
+    return auto;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Was am Zugang steht: das Auto auf dem Kies, der Weidezaun mit dem Tritt und die
+  // Bruecke, von der die Strecke immer schon geredet hat - "Weiter unten ist die
+  // Bruecke" stand als Absage im Spiel, lange bevor es sie zu sehen gab.
+  //
+  // Alles aus Quadern. Ein Kombi aus zehn Kaesten liest sich auf zwanzig Meter wie ein
+  // Kombi, und ein geladenes Modell waere der erste Fremdkoerper in einer Welt, die
+  // sich sonst selbst ausrechnet.
+  buildZugang(river, rv, C, obst) {
+    const P = river.PARK, PF = river.PFAD, T = this.tex, g = new THREE.Group();
+    // Heller Grundton, die Textur traegt die Farbe. Die erste Fassung hatte dunkle
+    // Grundtoene - dunkel mal Nachttoenung mal Mondlicht ergibt Schwarz, und am Zaun
+    // standen nachts Scherenschnitte statt Pfosten.
+    const mat = (col, o = {}) => new THREE.MeshStandardMaterial({
+      color: o.roh ? new THREE.Color(col) : C(col), roughness: o.ro === undefined ? 0.85 : o.ro,
+      metalness: o.me || 0, map: o.map || null, normalMap: o.nm || null });
+    const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    const add = (m, x, y, z, ry) => { m.position.set(x, y, z); if (ry) m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+    const holz = mat(0xd8cdbc, { map: T.bark, nm: T.barkN, ro: 1 });
+    const beton = mat(0xcfccc4, { map: T.cliff, nm: T.cliffN, ro: 0.95 });
+    const stahl = mat(0x9aa0a4, { ro: 0.5, me: 0.7 });
+
+    // --- Das Auto. Ein geladenes Modell, kein Kasten mehr: ein markenloser Kombi aus
+    // dem Google-Poly-Archiv, 358 Dreiecke, 52 kB. Herkunft und Lizenz (CC BY) stehen in
+    // assets/auto_LICENSE.md. Seine Textur ist grau - sie traegt Fenster, Leuchten und
+    // Zierteile, die Lackfarbe kommt von hier; darum laesst sich derselbe Wagen im Winter
+    // beige und sonst gruen lackieren, ohne eine zweite Datei.
+    //
+    // Bis die Datei da ist, steht der gebaute Kasten an seiner Stelle. Das ist kein
+    // Schoenheitsfehler, sondern die Versicherung: Geht das Laden schief, steht trotzdem
+    // ein Auto auf dem Platz.
+    const autoG = new THREE.Group();
+    autoG.position.set(P.x, P.y, P.z + 1.2);
+    autoG.rotation.y = Math.atan2(P.x - PF[0].x, P.z - PF[0].z);
+    g.add(autoG);
+    obst.push({ x: autoG.position.x, z: autoG.position.z, r2: 2.4 * 2.4 });   // die Kamera faehrt nicht durchs Blech
+    const lackC = rv.season === 4 ? 0x8d8577 : 0x53705e;
+    const kasten = this.autoKasten(mat, box, lackC);
+    autoG.add(kasten);
+    this.autoModell().then(src => {
+      if (!autoG.parent) return;   // das Revier ist laengst wieder abgeraeumt
+      autoG.remove(kasten);
+      kasten.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      const m = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({
+        map: src.map, color: C(lackC).multiplyScalar(1.5), roughness: 0.34, metalness: 0.45 }));
+      m.castShadow = m.receiveShadow = true;
+      autoG.add(m);
+      this.autoZubehoer(autoG, mat, box, lackC);
+    }).catch(() => { /* ohne Datei bleibt der Kasten stehen */ });
+
+    // --- Weidezaun mit Durchgang. Er steht quer im Hang und sagt ohne ein Wort, dass die
+    // Wiese jemandem gehoert. Wo der Pfad ihn kreuzt, stehen zwei staerkere Pfosten und
+    // sonst nichts: Die erste Fassung hatte dort einen Zauntritt, und weil man durch ihn
+    // hindurchlaeuft statt ueber ihn, stand der Angler mitten in einem Holzgestell.
+    const zz = (PF[1].z + PF[2].z) / 2, px = (PF[1].x + PF[2].x) / 2, cz = river.cx(zz);
+    const LUECKE = 1.3;
+    const pfG = new THREE.BoxGeometry(0.1, 1.15, 0.1);
+    const uA = river.halfW + 0.2, uB = P.x - river.cx(P.z) + 6;
+    for (let u = uA; u <= uB; u += 2.4) {
+      const x = cz + u; if (Math.abs(x - px) < LUECKE + 0.5) continue;
+      const m = new THREE.Mesh(pfG, holz); m.position.set(x, river.heightAt(x, zz) + 0.5, zz);
+      m.rotation.set(0, u * 0.7, (vnoise(u, 3) - 0.5) * 0.12); m.castShadow = true; g.add(m);
+    }
+    for (const s of [-1, 1]) {   // die beiden Torpfosten: staerker und hoeher als die Reihe
+      const x = px + s * LUECKE, y = river.heightAt(x, zz);
+      add(box(0.17, 1.55, 0.17, holz), x, y + 0.7, zz);
+      add(box(0.1, 0.1, 0.1, holz), x, y + 1.5, zz);
+    }
+    { // Draht: folgt dem Boden in Halbmeterschritten, sonst haengt er in der Luft oder im Hang
+      const pts = [];
+      for (let u = uA; u < uB; u += 0.5) {
+        const x1 = cz + u, x2 = cz + u + 0.5;
+        if (Math.abs(x1 - px) < LUECKE || Math.abs(x2 - px) < LUECKE) continue;
+        const y1 = river.heightAt(x1, zz), y2 = river.heightAt(x2, zz);
+        for (const h of [0.45, 0.78, 1.06]) pts.push(x1, y1 + h, zz, x2, y2 + h, zz);
+      }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+      // Linien haben kein Licht: Ohne diesen Faktor waere der Draht nachts das Hellste
+      // im Bild - drei weisse Striche ueber einer schwarzen Wiese.
+      const k = 0.25 + 0.75 * Math.min(1, this._cond.light.sun);
+      g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: C(0xb9b6ad).multiplyScalar(k) })));
+    }
+
+    // --- Die Bruecke. Man kommt nicht hin, man sieht sie nur - und daran sieht man, dass
+    // das Revier nicht am Bildrand aufhoert, sondern an einer Strasse. Beton traegt die
+    // Felstextur, die Fahrbahn die Rinde: aus der Entfernung liest sich das als Beton und
+    // als Bohlen, und beide liegen ohnehin schon im Speicher.
+    if (!this._bohlen) { const t = T.bark.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 1.1); t.needsUpdate = true; this._bohlen = t; }
+    const zb = Z_BRUECKE, cb = river.cx(zb), hw = river.halfW, SP = hw * 2 + 8;
+    const yb = river.bankH(cb + hw + 3.5, zb, true) + 1.2;
+    add(box(SP, 0.2, 3.5, mat(0xd8cdbc, { map: this._bohlen, ro: 1 })), cb, yb, zb);     // Fahrbahn
+    for (const s of [-1, 1]) {
+      add(box(SP, 0.42, 0.3, stahl), cb, yb - 0.3, zb + s * 1.5);                        // Laengstraeger
+      add(box(2.6, 3.4, 4.4, beton), cb + s * (hw + 2.2), yb - 1.95, zb);                // Widerlager
+      add(box(SP, 0.09, 0.09, stahl), cb, yb + 1.0, zb + s * 1.72).castShadow = false;   // Handlauf
+      add(box(SP, 0.06, 0.06, stahl), cb, yb + 0.56, zb + s * 1.72).castShadow = false;
+      for (let u = -hw - 3.4; u <= hw + 3.4; u += 2.2) add(box(0.08, 1.0, 0.08, stahl), cb + u, yb + 0.5, zb + s * 1.72);
+    }
+    this.zugangGrp = g; this.env.add(g);
   }
 
   // Kaustiken auf ein beliebiges Material legen: das Sonnenlicht, das die bewegte Oberflaeche

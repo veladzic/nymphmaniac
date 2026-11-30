@@ -706,7 +706,73 @@ Die vier Staffeln spielen zu verschiedenen Jahreszeiten, und das Revier sieht je
 
 Gemessen kostet das nichts: 60,3 Bilder je Sekunde im Sommer, 60,1 im Winter; die Zeichenaufrufe steigen um rund 28.
 
+## Der Weg zum Wasser
+
+Bis hierher fing jeder Besuch damit an, dass man **im Fluss stand**. Man wählte ein Revier aus einer Liste und war drin. Flussab hielt einen eine Meldung auf: „Weiter unten ist die Brücke." Die Brücke gab es nicht, sie war eine Absage.
+
+Jetzt gibt es sie. **Unterhalb der befischbaren Strecke liegt ein Kiesplatz an der Straße, darauf steht das Auto, und von dort führt ein Pfad hinunter ans Wasser.** Man kommt am Auto an und geht die letzten fünfzehn Meter selbst – rund acht Sekunden, gemessen über vier Reviere (7,5 bis 9,3 s). In dieser Zeit sieht man, wie das Wetter steht, wie hoch der Fluss geht und wohin das Licht fällt, bevor die erste Entscheidung fällig ist.
+
+### Was dafür gebaut werden musste – und was nicht
+
+**Das Gelände war schon da.** Das Bodengitter reichte immer von `z = −150` bis `z = +72`; die Welt hörte nicht am Rand des Geländes auf, sondern an einer Zeile in `updateMove`. Unterhalb von `Z_MAX = 2` lag eine fertige Landschaft, die niemand betreten durfte.
+
+**Das Tal öffnet sich.** Zwischen `z = 4` und `z = 17` fällt die Uferwand auf Wiesenhöhe ab (`bankMax` → höchstens 2,6 m, `bankSlope` → höchstens 0,22). Das ist keine Bequemlichkeit, sondern notwendig: Die Klamm hat 22 m Wand bei `bankSlope 3.2`. Ohne diese Weitung hätte sie keinen Platz, auf dem ein Auto steht – und das Spiel hätte zwei Arten von Revier, solche mit Zugang und solche ohne. Gefischt wird dort unten nicht, also darf das Gelände nachgeben. Oben in der Strecke, wo die Wand etwas bedeutet, bleibt sie unangetastet.
+
+**Platz und Pfad liegen im Gelände selbst, nicht als Modell darüber.** `heightAt` zieht beide auf ihre eigene, ebene Höhe – und damit tragen Bild, Bewuchs, Kollision und Kamera sie zugleich. Es gibt keine zweite Wahrheit, die auseinanderlaufen könnte. Dieselbe Funktion sagt auch, wie sehr eine Stelle zum Weg gehört (`zugang`, 0 bis 1), und daran hängt alles Weitere: Kies statt Gras in der Bodenfarbe, wo kein Halm und kein Baum wächst, und wie weit der Angler vom Wasser weg darf.
+
+Gemessen über alle 19 Reviere liegt der Platz **0,60 bis 1,39 m** über dem Wasser, der Pfad ist **14,6 bis 17,5 m** lang und steigt nirgends steiler als **7 %**. Seine Höhe ist eine gerade Rampe nach Weglänge: Ein Weg steigt nicht zwischendurch wieder an, und wo der Hang das anders will, ist er eben hineingeschnitten. In der Klamm, in der Eisrinne und am Wasserfallgumpen wird daraus von selbst ein **Steig, der sich dicht an die Uferkante hält** – dort ist die Kante die einzige Linie, an der man überhaupt gehen kann, und so liegt ein Steig in einer Schlucht in Wirklichkeit auch.
+
+### Der Weg als Weg, nicht als Fläche
+
+Unterhalb von `Z_MAX` gibt es **nur den Pfad**. Die alte Regel („fünf Meter ins Ufer, bis 1,8 m hoch") gilt weiter in der Strecke; darunter zählt allein, ob man im Korridor steht. Das hält den Spieler aus dem offenen Gelände, ohne eine Wand zu bauen, und macht aus dem Hinuntergehen eine Strecke statt einer Fläche. Der Korridor ist knapp fünf Meter breit – schmal genug, dass er ein Weg bleibt, breit genug, dass man ihn gehen kann, ohne ständig nachzulenken. Der Fluss mäandert, also mäandert der Pfad mit; das stärkste Stück weicht 49° von der Falllinie ab (Kiesbank).
+
+Zwei Zahlen mussten mit: Die Höhendecke der Kamera stand auf **1,2 m** – gerade unter dem Kiesplatz. Jetzt 1,9 m, für den Angler und für den zweiten Spieler. Den Mehrspieler kostet der Zugang sonst nichts: Positionen gehen als `Int16 × 100` über die Leitung, also bis ±327 m. Ein Parkplatz zwanzig Meter flussab passt da mühelos hinein.
+
+### Kein Baum über dem Weg
+
+Das ist der Fehler, der die meiste Arbeit gemacht hat. Die Kamera hängt 3,9 m hinter dem Angler; steht er unter einer Krone, blendet das Bild auf seine eigene Sicht um – sinnvoll im Gebüsch, aber beim Hinuntergehen wäre der Weg ein Tunnel gewesen. Beim ersten Versuch stand genau das im Bild: ein Stamm, formatfüllend, und vom Angler kein Pixel.
+
+Ein fester Sicherheitsabstand löst es nicht. Die Ausweichkreise der Bäume sind verschieden groß – eine große Fichte hat **5,4 m** Schirm, ein kleiner Busch 1,2 m –, und ein Abstand, der für die Fichte reicht, schlägt einen fünfzehn Meter breiten Streifen in den Wald. Geprüft wird deshalb **mit dem Radius, mit dem die Kamera rechnet**, plus einem halben Meter Rand: Ein Baum darf stehen, solange sein eigener Schirm den Pfad nicht erreicht. Die Lichtung fällt dadurch unregelmäßig aus – Gras und Farn bis an den Kies, kleine Fichten dicht daneben, die großen zurückgesetzt.
+
+Nachgemessen in allen 19 Revieren: **kein einziger Punkt des Pfades liegt in einem Ausweichkreis** (rund 1100 Stichproben, alle 30 cm). Vier Reviere – Wiesenstrecke, Kiesbank, Auwald, Eisrinne – wurden danach vom Auto bis ans Wasser abgelaufen, ohne Hängenbleiben und ohne eine einzige Umblendung.
+
+### Was dort steht
+
+Ein geladenes Modell und sonst Quader: **49 Netze, 1334 Dreiecke.** Ein geladenes Modell wäre der erste Fremdkörper in einer Welt, die sich sonst selbst ausrechnet – aber ein Kästen-Kombi liest sich nur dann als Kombi, wenn zwei Dinge stimmen.
+
+**Erstens das Licht.** Die erste Fassung gab allen Requisiten dunkle Grundfarben: Lack `0x47564a`, Pfosten `0x7a6a52`. Dunkler Grundton mal Nächttönung (`0.70 / 0.76 / 0.95`) mal Mondlicht (Sonnenstärke 0,16) ergibt Schwarz. Nachts standen am Zaun keine Pfosten mehr, sondern Scherenschnitte, und der Zauntritt war ein schwarzer Käfig. Jetzt tragen alle Teile **helle Grundtöne, und die Textur trägt die Farbe** – dieselbe Regel, nach der Rinde und Fels im Revier schon immer gebaut waren (`0xd8cdbc` mit `bark_d`, `0xcfccc4` mit `cliff_d`). Der Draht ist der Sonderfall: `LineBasicMaterial` kennt kein Licht, also steht die Tageszeit als Faktor direkt in seiner Farbe. Ohne ihn war er nachts das Hellste im Bild – drei weiße Striche über einer schwarzen Wiese.
+
+**Zweitens die Spiegelung.** Ein mattes Blech bleibt ein Kasten. Was ein Auto zum Auto macht, ist, dass sich der Himmel darin zeigt: Der Lack steht auf `roughness 0.34 / metalness 0.45`, die Felgen auf `0.4 / 0.75`. Die Szene setzt ohnehin eine Umgebungstextur aus dem Himmelsbild – die Materialien nehmen sie von selbst auf.
+
+- **Das Auto** steht quer auf dem Kies, das Heck zum Weg – so stellt man es hin, wenn man am Kofferraum montiert. Es ist das einzige geladene Modell in der Welt außer dem Angler; wie es dorthin kam, steht gleich unten. Auf dem Dachträger liegt ein Rutenrohr – das Einzige daran, was verrät, wer damit fährt. Im Winter ist es beige statt grün. Die Kamera weicht ihm aus wie einem Baum.
+- **Der Weidezaun** steht quer im Hang und sagt ohne ein Wort, dass die Wiese jemandem gehört. Drei Drähte folgen dem Boden in Halbmeterschritten, sonst hängen sie in der Luft oder im Hang. Wo der Pfad ihn kreuzt, ist eine **Lücke mit zwei stärkeren Torpfosten** – und sonst nichts. Dort stand erst ein Zauntritt, zwei Bretter übereinander. Das war richtig gedacht und falsch gebaut: Man **steigt** über einen Zauntritt, hier aber läuft man durch ihn hindurch, und der Angler stand mitten in einem Holzgestell. Ein Durchgang kann das nicht passieren.
+- **Die Brücke** bei `z = 30`. Man kommt nicht hin, man sieht sie nur – und daran sieht man, dass das Revier nicht am Bildrand aufhört, sondern an einer Straße. Widerlager aus Beton (die Felstextur), Fahrbahn aus Bohlen (die Rindentextur, sechzehnfach wiederholt), Längsträger und Geländer aus Stahl. Beide Texturen liegen ohnehin schon im Speicher.
+
+Gemessen kostet das fast nichts: Steht alles im Bild, liegen die Bildzeiten mit und ohne die Gruppe **0,25 ms** auseinander (16,85 gegen 16,6 ms). Der Durchspiel-Bot (20 Läufe) bestätigt, dass an der Fischerei nichts hängt – 0 Fehler, 20 von 20 spielen alles durch, 59 Aufgaben, keine fehlende Seite, Staffelenden 10,1 / 15,8 / 25,1 / 30,0 gegen 10,1 / 15,8 / 24,8 / 30,0 vorher.
+
+### Das Auto ist geladen, nicht gebaut
+
+Der erste Wagen war aus zehn Kästen gebaut und sah aus wie zehn Kästen. Jetzt lädt das Spiel ein Modell: **einen markenlosen Kombi, 358 Dreiecke, 52 kB**, aus dem Archiv von Google Poly („3 Dreams of Black“, Google Data Arts Team, **CC BY 3.0**, bezogen über [Poly Pizza](https://poly.pizza/m/kI1DWCUxVU)). Herkunft, Lizenz und Bedingungen stehen in [`assets/auto_LICENSE.md`](assets/auto_LICENSE.md).
+
+**Warum kein BMW.** Ein Modell mit Niere oder Stern aus dem Netz ist praktisch immer die Nachbildung einer geschützten Marke und eines geschützten Designs, hochgeladen ohne Erlaubnis des Herstellers. Dass der Hochladende eine CC-Lizenz daraufschreibt, ändert daran nichts – er kann nicht lizenzieren, was ihm nicht gehört. Für ein Spiel, das offen auf GitHub Pages liegt, ist das kein gangbarer Weg. Ein Kombi ohne Marke ist ohnehin das Richtige: Genau damit fährt man an den Fluss.
+
+**Was das Spiel daran ändert.** Drei Dinge, und alle drei sind nötig:
+
+- **Die Maße.** Das Modell ist von 2010 und stilisiert – 2,42 m breit bei 1,44 m Höhe. Das ist kein Auto, das ist ein Brotlaib. Es wird deshalb **achsenweise** gezogen, nicht gleichmäßig: 1,90 m breit, 1,30 m hoch, 4,62 m lang. Die Werte kommen aus der gemessenen Hülle des geladenen Netzes, nicht aus einer Konstante – ein anderes Modell an derselben Stelle würde genauso eingepasst.
+- **Die Räder.** Das Modell hat keine. Ohne sie liegt eine Karosserie im Gras. Die Karosserie kommt deshalb 22 cm hoch auf Achshöhe, und darunter setzt das Spiel vier Reifen mit Felgen – dazu Dachträger und Rutenrohr, denn ohne das Rohr ist es irgendein Auto und nicht das eines Anglers.
+- **Die Farbe.** Die eingebettete Textur ist **grau**. Sie trägt Fenster, Leuchten und Zierteile; der Lack kommt über `material.color` aus dem Spiel. Darum ist derselbe Wagen im Winter beige und sonst grün, ohne eine zweite Datei.
+
+**Der Kästen-Kombi ist nicht weg, er ist der Rückfall.** Das Modell kommt asynchron; bis es da ist – und falls es gar nicht kommt – stehen die 57 Kästen auf dem Platz. Nachgemessen durch einen erzwungenen Fehlschlag: 57 Teile statt des Netzes, und der Platz bleibt besetzt. Nach dem ersten Revier liegt das Modell im Speicher und ist in 0 ms da.
+
+Dafür sind **`GLTFLoader.js` und `BufferGeometryUtils.js` aus three.js r160 (MIT)** dazugekommen, zusammen 140 kB in `js/vendor/`, mit demselben Handgriff eingepasst wie der schon vorhandene `FBXLoader` – der `three`-Import zeigt auf die mitgelieferte Datei. Geladen werden sie erst, wenn ein Revier aufgebaut wird (`import()`), nicht beim Start.
+
+### Wann man den Weg geht
+
+Nicht immer. Am Auto kommt an, wer ein Revier **neu betritt** – aus der Revierliste oder zu Spielbeginn. Wer die Strecke von vorn beginnt (`Zurück am Einstieg`) oder den Spielstand lädt, steht sofort am Wasser: Er war schon da, er geht den Weg nicht noch einmal. Für den ersten Besuch steht statt des Wurftipps ein anderer Satz da – ein Wurfhinweis nützt nichts, wenn man zwanzig Meter vom Wasser weg steht.
+
 ## Wie weit man ins Ufer darf
+
+Gemeint ist hier die **befischbare Strecke**, also `Z_MIN` bis `Z_MAX`. Unterhalb davon gilt stattdessen der Pfad, siehe [Der Weg zum Wasser](#der-weg-zum-wasser).
 
 **Fünf Meter auf beiden Seiten** statt einem (`updateMove` in `js/main.js`). Damit das etwas bringt, musste die Höhengrenze mit: Auf fünf Metern steigt das Ufer meist über die alten 0,9 m, und dann hätte die Böschung den Spieler weiter nach einem Meter gestoppt. Jetzt 1,8 m – hoch genug für die Böschung, zu niedrig für die Felswand.
 

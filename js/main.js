@@ -3,7 +3,7 @@ import { T, LANGS, getLang, setLang, loc } from './i18n.js';
 import { World } from './world.js';
 import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P, REGEN_NAME, REGEN_GUSS, regenP, regenStaerke } from './data.js';
 import { Net } from './net.js';
-import { LANE_X, Z_MIN, Z_MAX } from './river.js';
+import { LANE_X, Z_MIN, Z_MAX, Z_PARK } from './river.js';
 import { Vector3 as THREE_V3, DefaultLoadingManager } from './three.module.min.js';
 import { drawFish, drawFly } from './fishart.js';
 import { Sfx } from './audio.js';
@@ -186,7 +186,7 @@ function rockR(k, ox, oz) {
   return k.prof[i % 32] * (1 - t) + k.prof[(i + 1) % 32] * t;
 }
 function applyRig() { gaugeLabels(); const f = curFly(), k = curInd(); world.setRigStyle(rigMode(), k.col, k.size); world.setFlyLook(f.col, isDry() ? f.col : f.bead, f.hot, f.id); }
-const groundY = () => 0.56 + (river ? clamp(river.heightAt(S.px, S.pz), -1.05, 1.2) : -0.56);
+const groundY = () => 0.56 + (river ? clamp(river.heightAt(S.px, S.pz), -1.05, 1.9) : -0.56);   // 1,9 statt 1,2: der Kiesplatz liegt hoeher als jedes Ufer, auf das man bisher kam
 const onLand = (x = S.px, z = S.pz) => Math.abs(river.off(x, z)) >= river.halfW || river.depthAt(x, z) < 0.03;
 const hand = () => { const c = Math.cos(S.face), sn = Math.sin(S.face), lx = 0.2, lz = -0.4; return { x: S.px + lx * c + lz * sn, y: 0.8 + groundY(), z: S.pz - lx * sn + lz * c }; };
 function tip3() {
@@ -203,7 +203,14 @@ const _gv = new THREE_V3();
 const vibrate = p => { if (save.set.vib && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* */ } } };
 
 // ---------- Revier ----------
-function enterRevier(i, keep) {
+// Ein Punkt auf dem ersten Pfadstueck: So steht man beim Ankommen sicher auf dem Weg,
+// in jedem Revier, ohne dass irgendwo eine Zahl von Hand passen muss.
+const pfadPunkt = (r, t) => { const a = r.PFAD[0], b = r.PFAD[1]; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; };
+
+// amWasser: direkt am Einstieg anfangen statt oben am Auto. Das gilt fuer den Neubeginn
+// derselben Strecke und fuer den Spielstand beim Laden - wer schon da war, geht den Weg
+// nicht noch einmal.
+function enterRevier(i, keep, amWasser) {
   save.revier = i;
   const rv = REVIERE[i];
   // verlangt eine offene Aufgabe ein bestimmtes Licht, kommt man zu der Stunde an, zu der
@@ -247,7 +254,11 @@ function enterRevier(i, keep) {
   applyWind();
   applyRegen();
   world.setPolar(save.level >= 2);
-  S.px = LANE_X; S.pz = 0; world.camZ = 0; world.camX = LANE_X; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
+  // Man kommt nicht mehr im Wasser an, sondern am Auto. Der Weg hinunter gehoert zum
+  // Revier: Bis man im Wasser steht, hat man gesehen, wie das Wetter ist, wo der Fluss
+  // steht und ob jemand vor einem da war.
+  const sp = keep || amWasser ? { x: LANE_X, z: 0 } : pfadPunkt(river, 0.5);
+  S.px = sp.x; S.pz = sp.z; world.camZ = sp.z; world.camX = sp.x; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
   fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
   // Besatz: 40 % mehr als frueher und gleichmaessig ueber die Strecke verteilt, damit nicht zufaellig ganze Abschnitte leer bleiben
   const all = river.lies.filter(l => !l.big).sort((a, b) => b.z - a.z), want = Math.min(all.length, Math.round(rv.fishN * 1.4)), lies = [];
@@ -1520,7 +1531,12 @@ function updateMove(dt) {
   const f = Math.min(1, ml), sp = (onLand() ? 1.5 : 1.3 * (1 - 0.42 * Math.min(1, river.depthAt(S.px, S.pz)))) * dt;
   const ok = (x, z) => {
     const d = river.depthAt(x, z);
-    if (d > 1.05 || z < Z_MIN || z > Z_MAX) return false;
+    if (d > 1.05 || z < Z_MIN || z > Z_PARK) return false;
+    // Unterhalb der Strecke gibt es nur noch den Weg. Wer zum Auto will, bleibt auf dem
+    // Pfad - das haelt den Spieler aus dem offenen Gelaende, ohne eine Wand zu bauen,
+    // und macht aus dem Hinuntergehen eine Strecke statt einer Flaeche.
+    if (z > Z_MAX - 1) { const zu = river.zugang(x, z); if (zu && zu.k > 0.15) return true; }
+    if (z > Z_MAX) return false;
     // Fuenf Meter Uferstreifen statt einem. Dazu muss die Hoehengrenze mit: Auf fuenf
     // Metern steigt das Ufer meist ueber die alten 0,9 m, und dann haette die Boeschung
     // den Spieler weiter nach einem Meter gestoppt - die groessere Breite waere wirkungslos
@@ -1536,7 +1552,9 @@ function updateMove(dt) {
   else if (moveMsgT <= 0) {
     moveMsgT = 3;
     const tx = S.px + mx * 0.4, tz = S.pz + mz * 0.4, d = river.depthAt(tx, tz);
-    toast(tz < Z_MIN ? T('Hier endet die Strecke. Oben kannst du sie von vorn beginnen.') : tz > Z_MAX ? T('Weiter unten ist die Brücke. Fisch stromauf!') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
+    toast(tz < Z_MIN ? T('Hier endet die Strecke. Oben kannst du sie von vorn beginnen.')
+      : tz > Z_PARK ? T('Dahinter liegt die Straße. Hier ist Schluss.')
+      : tz > Z_MAX ? T('Unterhalb der Strecke führt nur der Pfad. Bleib auf dem Weg.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
   }
   if (ox === S.px && oz === S.pz) return;
   S.walk = f; S.moveDir = Math.atan2(-(S.px - ox), -(S.pz - oz));
@@ -1580,7 +1598,9 @@ function toast(msg, ms = 2800) { const t = $('toast'); t.textContent = msg; t.cl
 function updateTip() {
   const el = $('tip'); let s = '';
   if (save.tut < 4) {
-    if (S.mode === 'idle') s = save.tut === 0 ? T('Finger aufs Wasser legen, Zielring stromauf schieben, loslassen = Wurf. Fische stehen vor, neben und hinter Steinen, in Gumpen und tiefen Rinnen.') : T('Neuer Wurf: Zielring setzen und loslassen. Mit dem Stick unten links watest du frei durch den Fluss – langsam, sonst flüchten die Fische.');
+    // Oben am Auto nuetzt der Wurftipp nichts: Da steht man zwanzig Meter vom Wasser weg.
+    if (S.mode === 'idle' && S.pz > Z_MAX) s = T('Den Pfad hinunter ans Wasser – über den Zauntritt.');
+    else if (S.mode === 'idle') s = save.tut === 0 ? T('Finger aufs Wasser legen, Zielring stromauf schieben, loslassen = Wurf. Fische stehen vor, neben und hinter Steinen, in Gumpen und tiefen Rinnen.') : T('Neuer Wurf: Zielring setzen und loslassen. Mit dem Stick unten links watest du frei durch den Fluss – langsam, sonst flüchten die Fische.');
     else if (S.mode === 'drift') s = S.bite ? T('Der Sighter stoppt – nach oben wischen oder ANHIEB drücken!') : T('Finger nach unten ziehen und die Rute mit der Drift führen. Ring am Sighter grün = Kontakt, blau = zu lose, rot = du ziehst.');
     else if (S.mode === 'fight') s = T('Finger nach unten ziehen = Druck, je weiter desto mehr. Bei Fluchten nachgeben, nie ganz locker lassen. Seitlich ziehen = Seitendruck.');
   }
@@ -2056,7 +2076,7 @@ document.addEventListener('mousedown', e => {
 document.addEventListener('pointerlockchange', () => {
   if (anschlag()) updateGauges();
 });
-$('btnRestart').addEventListener('click', () => { if (S.mode !== 'idle' || Load.on) return; S.yaw = 0; S.pitch = 0; travel(save.revier, () => { enterRevier(save.revier); toast(T('Zurück am Einstieg. Die Fische stehen neu.'), 2600); }); });
+$('btnRestart').addEventListener('click', () => { if (S.mode !== 'idle' || Load.on) return; S.yaw = 0; S.pitch = 0; travel(save.revier, () => { enterRevier(save.revier, false, true); toast(T('Zurück am Einstieg. Die Fische stehen neu.'), 2600); }); });
 
 // Anhieb / Drill
 function pressDown() { sfx.start(); if (S.mode === 'fight') S.hold = true; else if (S.mode === 'drift') strike(); else if (S.mode === 'gun') shoot(); else if (S.mode === 'foto') fotoAusloesen(); }
@@ -2502,7 +2522,7 @@ function frame(now) {
   }
   {
     const r = net.on && netRevier === save.revier ? net.lerped() : null;
-    if (r || world.remote) world.poseRemote(r, dt, r && river ? clamp(river.heightAt(r.px, r.pz), -1.05, 1.2) : 0);
+    if (r || world.remote) world.poseRemote(r, dt, r && river ? clamp(river.heightAt(r.px, r.pz), -1.05, 1.9) : 0);
   }
   // Schritte: im Wasser schwappt es, am Ufer knirscht der Kies.
   // Gezaehlt wird die wirklich zurueckgelegte Strecke - im tiefen Wasser kommt der Angler

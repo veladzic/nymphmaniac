@@ -2,7 +2,9 @@
 
 export const LANE_X = 3.4;   // Watspur des Anglers
 export const Z_MIN = -56;    // am weitesten stromauf
-export const Z_MAX = 2;
+export const Z_MAX = 2;      // unterhalb davon wird nicht mehr gefischt
+export const Z_PARK = 24;    // Kiesplatz an der Strasse: hier endet die begehbare Welt
+export const Z_BRUECKE = 30; // die Bruecke, von der die Strecke immer schon geredet hat
 
 export function mulberry32(a) {
   return function () {
@@ -95,12 +97,96 @@ export function makeRiver(rv) {
     if (rv.bankMax >= 7) sideFalls.push({ z: z1 < -33 ? z1 + 15 + r2() * 6 : z1 - 15 - r2() * 6, side: r2() < 0.6 ? 1 : -1, w: 0.5 + r2() * 0.4 });
   }
 
+  // ---------------------------------------------------------------------------
+  // Der Zugang: wie man ans Wasser kommt.
+  //
+  // Unterhalb der befischbaren Strecke oeffnet sich das Tal - die Uferwand faellt ueber
+  // sechzehn Meter auf Wiesenhoehe ab. Das ist keine Bequemlichkeit, sondern noetig:
+  // Eine Klamm mit 22 m Wand haette sonst keinen Platz, auf dem ein Auto steht, und das
+  // Spiel haette zwei Arten von Revier - solche mit Zugang und solche ohne. Gefischt
+  // wird dort unten nicht, also darf das Gelaende nachgeben.
+  const ZU_A = Z_MAX + 2, ZU_B = Z_MAX + 15;
+  const zuK = z => smooth(ZU_A, ZU_B, z);
+  const bmax = z => { const o = zuK(z); return rv.bankMax * (1 - o) + Math.min(rv.bankMax, 2.6) * o; };
+  const bslp = z => { const o = zuK(z); return rv.bankSlope * (1 - o) + Math.min(rv.bankSlope, 0.22) * o; };
+
+  // Die nackte Boeschung. 'roh' laesst das Rauschen weg - daran haengen Kiesplatz und
+  // Pfad, die eben sein sollen und nicht gewellt.
+  function bankH(x, z, roh) {
+    const o = Math.abs(x - cx(z)) - halfW, bm = bmax(z), bs = bslp(z);
+    let h = bm * (1 - Math.exp(-o * bs / bm));
+    if (!roh) h += (vnoise(x * 0.25 + 9, z * 0.25) - 0.3) * Math.min(o * 0.5, rv.cliff ? 4 : 1.6);
+    return Math.max(0.02, h);
+  }
+
+  // Platz und Pfad liegen im Gelaende selbst, nicht als Modell darueber: heightAt traegt
+  // sie, und damit tragen Bild, Bewuchs, Kollision und Kamera sie zugleich. Es gibt keine
+  // zweite Wahrheit, die auseinanderlaufen koennte.
+  const parkU = halfW + 7.5;
+  const PARK = { z: Z_PARK - 5, ru: 4.8, rz: 3.8, x: 0, y: 0 };
+  PARK.x = cx(PARK.z) + parkU;
+  PARK.y = bankH(PARK.x, PARK.z, true);
+  // Der Pfad laeuft nicht schnurgerade vom Platz ans Wasser: Er zieht vom Platz schraeg
+  // den Hang hinunter und haelt sich dann dicht an die Uferkante. Das ist nicht nur
+  // huebscher, es ist noetig - in der Klamm ist die Kante die einzige Linie, an der man
+  // ueberhaupt gehen kann, und ein Steig laeuft dort in Wirklichkeit genauso.
+  const PFAD = [[parkU - 0.8, PARK.z - PARK.rz + 0.6], [parkU * 0.72, 12.0], [halfW + 2.4, 8.5], [halfW + 1.0, 5.2], [halfW + 0.45, 2.6]]
+    .map(([u, z]) => { const x = cx(z) + u; return { x, z, y: 0 }; });
+  // Die Hoehe des Pfades ist eine gerade Rampe vom Platz hinunter zur Wasserkante, nach
+  // Weglaenge verteilt. Ein Weg steigt nicht zwischendurch wieder an; wo der Hang das
+  // anders will, ist der Weg eben hineingeschnitten - so liegt er in Wirklichkeit auch.
+  {
+    const seg = [0]; let L = 0;
+    for (let i = 1; i < PFAD.length; i++) { L += Math.hypot(PFAD[i].x - PFAD[i - 1].x, PFAD[i].z - PFAD[i - 1].z); seg.push(L); }
+    const yB = bankH(PFAD[PFAD.length - 1].x, PFAD[PFAD.length - 1].z, true);
+    for (let i = 0; i < PFAD.length; i++) PFAD[i].y = PARK.y + (yB - PARK.y) * (seg[i] / L);
+  }
+  // Breit genug, dass man ihn gehen kann, ohne staendig nachzulenken: Der Fluss maeandert,
+  // also maeandert der Pfad mit, und wer stur geradeaus laeuft, waere sonst nach drei
+  // Schritten im Zaun. Die feste Spur ist schmal, der ausgetretene Rand macht die Breite.
+  const PFAD_W = 1.25, PFAD_R = 3.0;
+
+  function pfadNah(x, z) {   // Abstand zum Streckenzug und die Pfadhoehe an der naechsten Stelle
+    let bd = 1e9, by = 0;
+    for (let i = 0; i < PFAD.length - 1; i++) {
+      const a = PFAD[i], b = PFAD[i + 1], dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      if (d < bd) { bd = d; by = a.y + (b.y - a.y) * t; }
+    }
+    return { d: bd, y: by };
+  }
+
+  // Wie sehr eine Stelle zum Zugang gehoert: 1 auf dem Kies und in der ausgetretenen Spur,
+  // 0 auf der unberuehrten Wiese. Daran haengt alles Weitere - die Hoehe, Kies statt Gras,
+  // wo kein Baum steht, und wie weit der Angler vom Wasser weg darf.
+  // 'frei' weitet Platz und Spur fuer den, der Abstand braucht: Ein Baum darf nicht am
+  // Wegrand stehen, auch wenn Gras es darf. Seine Krone legt sich sonst ueber den Pfad,
+  // die Kamera steckt beim Hinuntergehen dauernd im Laub und blendet auf die Sicht des
+  // Anglers um - der Weg waere dann ein Tunnel.
+  function zugang(x, z, frei = 0) {
+    if (z < -2) return null;
+    const pk = 1 - smooth(0.80, 1.0, Math.hypot((x - PARK.x) / (PARK.ru + frei), (z - PARK.z) / (PARK.rz + frei)));
+    const p = pfadNah(x, z), wg = 1 - smooth(PFAD_W + frei, PFAD_R + frei, p.d);
+    if (pk <= 0 && wg <= 0) return null;
+    return pk >= wg ? { k: pk, y: PARK.y, park: true } : { k: wg, y: p.y, park: false };
+  }
+
+  // Wie weit eine Stelle vom Zugang weg ist: zur Pfadmitte, oder zum Rand des Platzes.
+  // Daran entscheidet die Welt, welcher Baum noch stehen darf - nicht an einem festen
+  // Abstand, sondern an seiner eigenen Krone. Eine grosse Fichte hat fuenf Meter Schirm
+  // und muss weit weg; ein Busch darf an den Weg.
+  function zugangD(x, z) {
+    const q = Math.hypot((x - PARK.x) / PARK.ru, (z - PARK.z) / PARK.rz);
+    return Math.min(pfadNah(x, z).d, Math.max(0, (q - 1) * Math.min(PARK.ru, PARK.rz)));
+  }
+
   function heightAt(x, z) {
     const ax = Math.abs(x - cx(z)), lf = z < Z_MIN - 8 ? lift(z, -0.6, x) : 0;   // die Felsstufe liegt knapp hinter dem fallenden Wasser
     if (ax < halfW) return lf - depthAt(x, z);
-    const o = ax - halfW;
-    let h = rv.bankMax * (1 - Math.exp(-o * rv.bankSlope / rv.bankMax));
-    h += (vnoise(x * 0.25 + 9, z * 0.25) - 0.3) * Math.min(o * 0.5, rv.cliff ? 4 : 1.6);
+    let h = bankH(x, z, false);
+    const zu = zugang(x, z);
+    if (zu) h += (zu.y - h) * zu.k;   // Platz und Pfad ziehen den Hang auf ihre eigene Hoehe
     return lf + Math.max(0.02, h);
   }
 
@@ -134,5 +220,5 @@ export function makeRiver(rv) {
     if (valid(x, zz) && far(x, zz)) lies.push({ x, z: zz, type: 'Rinne' });
   }
 
-  return { rv, rocks, pools, lies, halfW, chan, cx, dcx, off, depthAt, speedAt, heightAt, falls, lift, sideFalls };
+  return { rv, rocks, pools, lies, halfW, chan, cx, dcx, off, depthAt, speedAt, heightAt, falls, lift, sideFalls, zugang, zugangD, bankH, PARK, PFAD };
 }
