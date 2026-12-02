@@ -410,17 +410,36 @@ export class Fauna {
     // Der Kormoran ist kein Tier zum Anschauen, sondern eine Konkurrenz: Wo er taucht,
     // steht nichts mehr. Wie oft er kommt, bestimmt das Revier (o.korm) - im Winter und
     // im Herbst am Unterlauf ist er das echte Problem, am Quellbach im Sommer nie.
-    // o.korm teilt alle Wartezeiten: 0,5 heisst Herbst und Winter am Unterlauf, 0,06 die
-    // erste Staffel - dort wartet er also achtmal so lange. Vorher war der Wert nur ein
-    // Ein-Aus-Schalter, und der Vogel kam am sommerlichen Quellbach genauso oft wie im
-    // Winterzug; die Zahl stand da und tat nichts.
+    // o.korm teilt alle Wartezeiten, 0 heisst nie - in der ersten Staffel kommt er gar nicht.
+    //
+    // Die erste Wartezeit ist die wichtigste Zahl am ganzen Tier, und sie war lange die
+    // falsche. Sie stand auf 20 bis 70 Sekunden, geteilt durch den Reviersatz. Diese Uhr
+    // wird bei jedem Revierwechsel neu gestellt - wer oft wechselt, zuendet also jedes Mal
+    // eine kurze Lunte an, und die laengeren Pausen danach kommen gar nicht erst zum
+    // Zuge. Gemessen lag der erste Kormoran selbst bei 0,06 nach fuenf bis neunzehn
+    // Minuten auf der Strecke.
+    // Die erste Wartezeit: ein Mindestabstand, und darauf eine gedaechtnislose Verteilung.
+    // Gleichverteilt waere falsch - dann gaebe es ein Fenster, in dem garantiert nichts
+    // kommt, und gleich dahinter eines, in dem garantiert etwas kommt. So ist die Chance
+    // in jeder Minute dieselbe, und die Haeufigkeit laesst sich an einer Zahl drehen.
+    //
+    // Und sie wird mit Math.random gezogen, nicht mit rnd. Das ist kein Schoenheitsfehler
+    // gewesen, sondern der zweite Grund fuer das staendige Auftauchen: rnd ist der Zufall
+    // des Reviers, aus dem Seed gespeist, damit Steine und Baeume bei jedem Besuch gleich
+    // stehen. Wer damit auch die Ankunftszeit zieht, bekommt sie ebenfalls jedes Mal
+    // gleich - der Kormoran kam an derselben Strecke immer zur selben Minute. Gemessen
+    // ueber sechzehn Stunden am Auwald: zweimal je Stunde, sechzehnmal dasselbe Ergebnis.
+    // Der eine rnd()-Aufruf bleibt trotzdem stehen, damit der Strom fuer alles, was
+    // danach gesetzt wird - Buesche, Gras, Farne - unveraendert weiterlaeuft.
+    const warte = (min, mittel, k) => { rnd(); return (min - Math.log(1 - Math.random()) * mittel) / Math.max(0.05, k || 1); };
+
     const korm = this.o.korm;
     const km = cormorantMesh(M(0x26272b, 0.45), M(0xc9b36a, 0.6), M(0xcfd6d2, 0.3));
     km.g.rotation.order = 'YXZ';
     km.g.visible = false;
     this.group.add(km.g);
     this.korm = {
-      m: km, st: 'weg', t: (20 + rnd() * 50) / Math.max(0.05, korm || 1), pos: new THREE.Vector3(), yaw: 0,
+      m: km, st: 'weg', t: warte(150, 420, korm), pos: new THREE.Vector3(), yaw: 0,
       ziel: new THREE.Vector3(), von: new THREE.Vector3(), y: 0, flug: 0, ph: rnd() * TAU,
       tauch: 0, dives: 0, fang: 0, bleib: 0, tot: 0, weg: 0, hals: 0,
     };
@@ -436,7 +455,7 @@ export class Fauna {
     om.g.visible = false;
     this.group.add(om.g);
     this.otter = {
-      m: om, st: 'weg', t: (40 + rnd() * 80) / Math.max(0.05, ott || 1), pos: new THREE.Vector3(), yaw: 0,
+      m: om, st: 'weg', t: warte(220, 520, ott), pos: new THREE.Vector3(), yaw: 0,   // wie beim Kormoran, nur traeger: er kommt spaeter und seltener
       ziel: new THREE.Vector3(), von: new THREE.Vector3(), fress: null, gang: 0,
       tauch: 0, dives: 0, fang: 0, bleib: 0, platsch: 0, vy: 0,
     };
@@ -905,7 +924,7 @@ export class Fauna {
       g.position.copy(k.pos);
       g.rotation.set(ab ? -0.18 : 0.06, Math.atan2(k.ziel.x - k.von.x, k.ziel.z - k.von.z), 0);
       if (u >= 1) {
-        if (ab) { k.st = 'weg'; k.t = (90 + rnd() * 150) / Math.max(0.05, this.o.korm); g.visible = false; }
+        if (ab) { k.st = 'weg'; k.t = (90 + Math.random() * 150) / Math.max(0.05, this.o.korm); g.visible = false; }
         else { k.st = 'sitzt'; k.t = 4 + rnd() * 7; k.yaw = g.rotation.y; }
       }
       return;
@@ -920,7 +939,7 @@ export class Fauna {
       m.wR.rotation.set(0, 0, 0.5); m.wL.rotation.set(0, 0, -0.5);
       if (k.pos.y <= -0.25 || k.t <= 0) {
         if (!k.platsch) { k.platsch = 1; if (this.o.splash) this.o.splash(k.pos.x, k.pos.z, 1.5); }
-        if (k.t <= -1.2) { k.st = 'weg'; k.t = (240 + rnd() * 240) / Math.max(0.05, this.o.korm); k.platsch = 0; g.visible = false; g.rotation.set(0, 0, 0); }
+        if (k.t <= -1.2) { k.st = 'weg'; k.t = (240 + Math.random() * 240) / Math.max(0.05, this.o.korm); k.platsch = 0; g.visible = false; g.rotation.set(0, 0, 0); }
       }
       return;
     }
@@ -1069,7 +1088,7 @@ export class Fauna {
       g.rotation.z += dt * 4;
       if (o.pos.y <= -0.2 || o.t <= 0) {
         if (!o.platsch) { o.platsch = 1; if (this.o.splash) this.o.splash(o.pos.x, o.pos.z, 1.2); }
-        if (o.t <= -1.2) { o.st = 'weg'; o.t = (300 + rnd() * 300) / Math.max(0.05, this.o.otter); o.platsch = 0; g.visible = false; g.rotation.set(0, 0, 0); }
+        if (o.t <= -1.2) { o.st = 'weg'; o.t = (300 + Math.random() * 300) / Math.max(0.05, this.o.otter); o.platsch = 0; g.visible = false; g.rotation.set(0, 0, 0); }
       }
       return;
     }
@@ -1127,7 +1146,7 @@ export class Fauna {
       for (const l of m.legs) l.rotation.x = amUfer ? 0 : (l.userData.vorn ? 0.5 : -0.5);
       if (amUfer) { o.st = 'frisst'; o.t = 9 + rnd() * 7; o.gang = 0; }
       else if (o.st === 'kommt' && d < 0.5) { o.st = 'jagt'; o.t = 6 + rnd() * 8; }
-      else if (o.st === 'geht' && (d < 0.5 || o.t <= 0)) { o.st = 'weg'; o.t = (170 + rnd() * 250) / Math.max(0.05, this.o.otter); g.visible = false; }
+      else if (o.st === 'geht' && (d < 0.5 || o.t <= 0)) { o.st = 'weg'; o.t = (170 + Math.random() * 250) / Math.max(0.05, this.o.otter); g.visible = false; }
       else if (o.st === 'jagt' && o.t <= 0) {
         o.st = 'taucht'; o.t = 0.5; o.tauch = 0;
         if (this.o.splash) this.o.splash(o.pos.x, o.pos.z, 0.45);

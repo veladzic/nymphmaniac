@@ -2119,18 +2119,23 @@ export class World {
         for (const q of nah) treeSpots.push({ x: q.x, z: q.z, y: q.y, s: q.s, leaf: true });
       }
     }
-    // korm: wie oft ein Kormoran kommt. Im Herbst und Winter am Unterlauf ist er das
-    // echte Problem der Fischerei, am sommerlichen Quellbach sieht man ihn nicht.
+    // korm und otter: wie oft die beiden kommen. Beides teilt alle Wartezeiten, 0 heisst nie.
     // splash: die Ringe beim Tauchen und Auftauchen gehoeren der Welt, nicht der Fauna.
     //
-    // Halbiert gegenueber der ersten Fassung. Gemessen stand an der Muendung ueber eine
-    // halbe Stunde achtmal ein Kormoran und viermal ein Otter auf der Strecke - zusammen
-    // 16 der 30 Minuten. Ein Raubtier soll ein Ereignis sein, kein Dauerzustand.
-    const korm = rv.kormoran != null ? rv.kormoran : (rv.season >= 3 ? 0.5 : rv.season === 2 ? 0.18 : 0.06);
+    // In der ersten Staffel kommt keiner von beiden. Das ist kein Feintuning, sondern eine
+    // Entscheidung: Die erste Staffel bringt einem das Fischen bei. Wer gerade lernt, wo ein
+    // Fisch steht, soll nicht zusehen, wie ein Vogel ihn holt. Ab der zweiten Staffel ist
+    // das Revier geteilt - und dann hat es Gewicht.
+    //
+    // Die Zahlen davor waren zu hoch, und zwar deutlich. Gemessen an der Muendung ueber je
+    // eine Stunde: zehn Kormorane und sechs Otter, zusammen 17 der 60 Minuten besetzt -
+    // alle vier Minuten eine Stoerung. Ein Raubtier soll ein Ereignis sein, kein
+    // Dauerzustand. Jetzt bleiben an der Muendung rund zwei Besuche in der Stunde.
+    const korm = rv.kormoran != null ? rv.kormoran : (rv.season === 1 ? 0 : rv.season === 2 ? 0.09 : rv.season === 3 ? 0.11 : 0.15);
     // Der Otter ist ueberall, aber selten zu sehen: Er jagt in der Daemmerung und nachts.
     // Darum liegt sein Wert flacher als der des Kormorans - kein Winterzug, sondern
-    // gleichmaessige Seltenheit, im Oberlauf sogar eher als unten.
-    const otter = rv.otter != null ? rv.otter : (rv.season === 4 ? 0.45 : rv.season === 1 ? 0.22 : 0.32);
+    // gleichmaessige Seltenheit.
+    const otter = rv.otter != null ? rv.otter : (rv.season === 1 ? 0 : rv.season === 2 ? 0.12 : rv.season === 3 ? 0.14 : 0.18);
     this.fauna = new Fauna(this.env, { rnd, river, trees: treeSpots, C, win, mobile: this.mobile, korm, otter,
       splash: (x, z, k) => this.splash(x, z, k) });
     inst(crownGeo(rnd, 0.72, 0.5, 18, 0.9), leafMat, block(spots(Math.floor(190 * clamp(rv.trees + 0.3, 0.4, 1.2) * vk * forest * (win ? 0.35 : 1)), () => {

@@ -823,19 +823,49 @@ Er ist das einzige Tier im Spiel, das etwas von dir will. Alle anderen sind Kuli
 
 Kommst du auf 12 m heran, fliegt er von selbst ab. Das ist der Ausweg ohne Schuss – er kommt nur in ein paar Minuten wieder.
 
-**Wie oft er kommt**, bestimmt das Revier (`kormoran` in `js/data.js`, sonst aus der Staffel). Der Wert teilt alle Wartezeiten:
+### Wie oft er kommt – und warum er viel zu oft kam
 
-| Staffel | Wert | Pause zwischen zwei Besuchen |
+**In der ersten Staffel kommt er gar nicht.** Weder er noch der Otter. Das ist kein Feinschliff an einer Zahl, sondern eine Entscheidung: Die erste Staffel bringt einem das Fischen bei. Wer gerade lernt, wo ein Fisch steht, soll nicht zusehen, wie ein Vogel ihn holt. Ab der zweiten Staffel ist das Revier geteilt – und dann hat es Gewicht.
+
+Ab Staffel 2 bestimmt das Revier die Häufigkeit (`kormoran` / `otter` in `js/data.js`, sonst aus der Staffel). Der Wert teilt alle Wartezeiten:
+
+| Staffel | Kormoran | Otter | frühestens nach |
+|---|---|---|---|
+| 1 | **0** | **0** | nie |
+| 2 | 0,09 | 0,12 | 28 / 31 min |
+| 3 | 0,11 | 0,14 | 23 / 26 min |
+| 4 | 0,15 | 0,18 | 17 / 20 min |
+
+#### Zwei Fehler, nicht einer
+
+**Der erste: die erste Wartezeit.** Sie stand auf 20 bis 70 Sekunden, geteilt durch den Reviersatz – und sie ist die wichtigste Zahl am ganzen Tier. Diese Uhr wird bei **jedem Revierwechsel neu gestellt**. Wer oft wechselt, zündet also jedes Mal eine kurze Lunte an, und die langen Pausen danach kommen nie zum Zuge. Selbst bei 0,06 – dem seltensten Wert, den es gab – lag der erste Kormoran so nach fünf bis neunzehn Minuten auf der Strecke.
+
+Jetzt ist sie ein **Mindestabstand plus eine gedächtnislose Verteilung**: `min - ln(1-zufall) × mittel`, geteilt durch den Reviersatz. Gleichverteilt wäre falsch – dann gäbe es ein Fenster, in dem garantiert nichts kommt, und gleich dahinter eines, in dem garantiert etwas kommt. So ist die Chance in jeder Minute dieselbe, und vor dem Mindestabstand ist Ruhe. Was das für einen Besuch heißt:
+
+| Chance, dass er überhaupt auftaucht | 20 min | 30 min | 45 min | 60 min |
+|---|---|---|---|---|
+| Staffel 2 · Kormoran / Otter | 0 % / 0 % | 3 % / 0 % | 20 % / 18 % | 34 % / 33 % |
+| Staffel 3 · Kormoran / Otter | 0 % / 0 % | 11 % / 6 % | 30 % / 26 % | 44 % / 42 % |
+| Staffel 4 · Kormoran / Otter | 7 % / 0 % | 25 % / 18 % | 46 % / 40 % | 61 % / 56 % |
+
+**Der zweite: der Zufall war keiner.** Die Wartezeit wurde mit `rnd` gezogen – dem Zufall des Reviers, aus dem Seed gespeist, damit Steine, Bäume und Standplätze bei jedem Besuch an derselben Stelle liegen. Wer damit auch die Ankunftszeit zieht, bekommt sie ebenfalls jedes Mal gleich: **Der Kormoran kam an derselben Strecke immer zur selben Minute.** Aufgefallen ist es beim Messen – sechzehn Stunden am Auwald ergaben sechzehnmal exakt dasselbe Ergebnis, auf die Nachkommastelle. Jetzt ziehen die Raubtierzeiten aus `Math.random`. Der eine `rnd()`-Aufruf bleibt trotzdem stehen, damit der Strom für alles, was danach gesetzt wird – Büsche, Gras, Farne – unverändert weiterläuft und die Reviere gleich aussehen wie vorher.
+
+#### Was dabei herauskommt
+
+Gemessen über 86 Spielstunden, alle 19 Reviere, nur die beiden Raubtiere simuliert:
+
+| Staffel | vorher | jetzt |
 |---|---|---|
-| 3 und 4 (Herbst, Winter) | 0,5 | 3 bis 8 min |
-| 2 | 0,18 | 8 bis 22 min |
-| 1 | 0,06 | 25 bis 67 min |
+| 1 | 4,4 Besuche/h, 8,3 von 60 min | **0, nie** |
+| 2 | 7,3 Besuche/h, 15,5 min | 0,6 Besuche/h, 1,1 min |
+| 3 | 12,0 Besuche/h, 22,0 min | 1,0 Besuche/h, 2,0 min |
+| 4 | 14,3 Besuche/h, 21,4 min | 1,8 Besuche/h, 2,9 min |
 
-Diese Werte sind **halbiert** gegenüber der ersten Fassung, und zwar nach dem Spielen: An der Mündung standen über eine halbe Stunde achtmal ein Kormoran und viermal ein Otter auf der Strecke – zusammen 16 der 30 Minuten, also die halbe Zeit. Ein Raubtier soll ein Ereignis sein und kein Dauerzustand. Nachgemessen sind es jetzt 8 Vogel- und 5 Otterbesuche je **Stunde** und 17 von 60 Minuten, in denen eines der beiden zu sehen ist.
+An der Mündung im Winter war vorher alle vier Minuten eine Störung und ein Drittel der Zeit ein Tier auf der Strecke. Jetzt ist es knapp zwei Besuche in der Stunde und drei Minuten von sechzig. Ein Raubtier soll ein Ereignis sein, kein Dauerzustand.
 
-Die erste Pause nach dem Betreten eines Reviers ist kürzer (20 bis 70 s, ebenfalls geteilt), nach einem Abschuss länger (240 bis 480 s). Das ist nicht gewürfelte Abwechslung, sondern das echte Muster – Kormorane ziehen im Winter ins Binnenland, wenn die Seen zufrieren.
+Die Pause nach einem Abschuss ist länger (240 bis 480 s, ebenfalls geteilt). Dass der Vogel im Winter am Unterlauf am häufigsten ist, ist nicht gewürfelte Abwechslung, sondern das echte Muster – Kormorane ziehen im Winter ins Binnenland, wenn die Seen zufrieren.
 
-Dieser Wert war in der ersten Fassung nur ein Ein-Aus-Schalter: Er stand in den Daten, wurde aber bloß auf „größer als null" geprüft. Der Vogel kam am sommerlichen Quellbach genauso oft wie im Winterzug.
+Noch früher war dieser Wert überhaupt nur ein Ein-Aus-Schalter: Er stand in den Daten, wurde aber bloß auf „größer als null" geprüft. Der Vogel kam am sommerlichen Quellbach genauso oft wie im Winterzug. Drei Anläufe hat diese eine Zahl also gebraucht.
 
 Das Korn liegt dabei `position: fixed` und damit in der Mitte des **Bildes**, nicht in der Mitte seines Elternteils. In der Kopfzeile stand es auf halber Höhe der Kopfzeile – also ganz oben am Rand, Zentimeter neben dem Punkt, auf den der Schuss tatsächlich geht. Nachgemessen decken sich Korn, Fenstermitte und Leinwandmitte jetzt auf den Bildpunkt genau.
 
@@ -906,7 +936,7 @@ Dazu endet ein Besuch jetzt nur noch *zwischen* zwei Tauchgängen – die Besuch
 
 **Am Modell** tragen drei Dinge die Erkennbarkeit: der **walzenförmige Körper**, der **dicke Schwanz**, der sich zur Spitze auf ein Viertel verjüngt, und dass im Wasser nur Kopf, ein Stück Rücken und die Schwanzspitze herausschauen – diese drei Punkte in einer Linie. Ein ganz sichtbarer Körper wäre ein Biber, ein spitzer Kopf ein Marder.
 
-**Wie oft er kommt**, steht in `otter` (sonst aus der Staffel): Staffel 4 → 0,45 (6 bis 16 min Pause), Staffel 2 und 3 → 0,32 (9 bis 22 min), Staffel 1 → 0,22 (13 bis 32 min). Auch diese Werte sind halbiert. Flacher als beim Kormoran, denn der Otter ist überall und das ganze Jahr da – er ist nur selten zu sehen, weil er in der Dämmerung und nachts jagt.
+**Wie oft er kommt**, steht in `otter` (sonst aus der Staffel) und folgt derselben Regel wie beim Kormoran, siehe [Wie oft er kommt](#wie-oft-er-kommt--und-warum-er-viel-zu-oft-kam): in Staffel 1 **nie**, danach 0,12 / 0,14 / 0,18. Flacher gestuft als der Vogel, denn der Otter ist überall und das ganze Jahr da – er ist nur selten zu sehen, weil er in der Dämmerung und nachts jagt. Er kommt später als der Kormoran (Mindestabstand 220 s statt 150 s, geteilt), dafür bleibt er länger.
 
 ## Die Kamera
 
