@@ -1,9 +1,10 @@
 // Nymphmaniac – Spiellogik: Wurf, Drift, Biss, Drill, Fortschritt, UI
 import { T, LANGS, getLang, setLang, loc } from './i18n.js';
 import { World } from './world.js';
-import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P, REGEN_NAME, REGEN_GUSS, regenP, regenStaerke } from './data.js';
+import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, AUFGABE_LOHN, KARTE_PREIS, FOTO_LOHN, geld, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P, REGEN_NAME, REGEN_GUSS, regenP, regenStaerke } from './data.js';
 import { Net } from './net.js';
-import { LANE_X, Z_MIN, Z_MAX, Z_PARK } from './river.js';
+import { LANE_X, Z_MIN, Z_MAX, Z_PARK, Z_RAND } from './river.js';
+import { ORT } from './ort.js';
 import { Vector3 as THREE_V3, DefaultLoadingManager } from './three.module.min.js';
 import { drawFish, drawFly } from './fishart.js';
 import { Sfx } from './audio.js';
@@ -24,7 +25,7 @@ const capF = s => s.charAt(0).toUpperCase() + s.slice(1);
 const KEY = 'nymphmaniac_v1';
 function newSave() {
   return { level: 1, xp: 0, material: 4, flies: { pt: 4, walt: 4 }, sel: { fly: 'pt', dry: 'adams', bead: 3.0, tippet: 0.14 }, rig: { mode: 'euro', ind: 'nz', depth: 1.0 },
-    unlocked: 1, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 0, set: { help: true, vib: true, sound: true, vol: 0.8, assist: true, castAid: false, ao: false, gq: 'auto', clear: false }, total: 0, started: false };
+    unlocked: 1, frei: 1, geld: 0, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 0, set: { help: true, vib: true, sound: true, vol: 0.8, assist: true, castAid: false, ao: false, gq: 'auto', clear: false }, total: 0, started: false };
 }
 let save;
 try { save = JSON.parse(localStorage.getItem(KEY)); } catch (e) { save = null; }
@@ -211,6 +212,7 @@ const pfadPunkt = (r, t) => { const a = r.PFAD[0], b = r.PFAD[1]; return { x: a.
 // derselben Strecke und fuer den Spielstand beim Laden - wer schon da war, geht den Weg
 // nicht noch einmal.
 function enterRevier(i, keep, amWasser) {
+  imOrt = false;
   save.revier = i;
   const rv = REVIERE[i];
   // verlangt eine offene Aufgabe ein bestimmtes Licht, kommt man zu der Stunde an, zu der
@@ -259,6 +261,7 @@ function enterRevier(i, keep, amWasser) {
   // steht und ob jemand vor einem da war.
   const sp = keep || amWasser ? { x: LANE_X, z: 0 } : pfadPunkt(river, 0.5);
   S.px = sp.x; S.pz = sp.z; world.camZ = sp.z; world.camX = sp.x; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
+  if (S.auto) { S.auto = null; world.setFahrt(false); sfx.setMotor(0); }   // man kommt zu Fuss an, auch wenn man gefahren ist
   fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
   // Besatz: 40 % mehr als frueher und gleichmaessig ueber die Strecke verteilt, damit nicht zufaellig ganze Abschnitte leer bleiben
   const all = river.lies.filter(l => !l.big).sort((a, b) => b.z - a.z), want = Math.min(all.length, Math.round(rv.fishN * 1.4)), lies = [];
@@ -1474,13 +1477,20 @@ function landed(f) {
   const mat = 1 + (f.len > 35 ? 1 : 0) + (f.len > 50 ? 1 : 0) + (save.level >= 30 ? 1 : 0);
   save.material += mat;
   const done = [];
-  for (const q of rv.quests) if (!save.quests[q.id] && q.test(st)) { save.quests[q.id] = true; done.push(q.text); parts.push([T('Aufgabe erfüllt'), 60 * rv.season]); }
+  let lohn = 0;
+  for (const q of rv.quests) if (!save.quests[q.id] && q.test(st)) { save.quests[q.id] = true; done.push(q.text); parts.push([T('Aufgabe erfüllt'), 60 * rv.season]); lohn += AUFGABE_LOHN * rv.season; }
+  if (lohn) { geldPlus(lohn); setTimeout(() => toast(T('Aus Opas Erbe: {0}. In der Kasse: {1}.', geld(lohn), geld(kasse())), 4600), 2600); }
   const xp = parts.reduce((a, p) => a + p[1], 0);
   const ups = addXP(xp);
   let newPage = null;
   const i = save.revier;
   if (rv.quests.every(q => save.quests[q.id])) {
-    if (i + 1 < REVIERE.length && save.unlocked < i + 2) { save.unlocked = i + 2; newPage = REVIERE[i + 1].id; seasonGift(); }
+    // Verdient ist die naechste Strecke hier, geloest wird sie im Ort. Frueher sprang
+    // sie mitten im Fang auf; jetzt steht sie offen und will abgeholt werden.
+    if (i + 1 < REVIERE.length && (save.frei || save.unlocked) < i + 2) {
+      save.frei = i + 2;
+      toast(T('Die Strecke ist durch. Im Ort liegt die Karte für die nächste bereit.'), 5200);
+    }
     else if (i + 1 === REVIERE.length && !save.pages.includes('ende2')) newPage = 'ende2';
   }
   if (f.old && !save.pages.includes('ende')) { if (newPage && !save.pages.includes(newPage)) save.pages.push(newPage); newPage = 'ende'; }   // erst das Ende von Staffel 1, die neue Seite liegt schon im Tagebuch
@@ -1530,12 +1540,18 @@ function updateMove(dt) {
   { const c = Math.cos(S.yaw + S.yb), sn = Math.sin(S.yaw + S.yb), rx = mx * c + mz * sn; mz = -mx * sn + mz * c; mx = rx; }   // Stick relativ zur Blickrichtung
   const f = Math.min(1, ml), sp = (onLand() ? 1.5 : 1.3 * (1 - 0.42 * Math.min(1, river.depthAt(S.px, S.pz)))) * dt;
   const ok = (x, z) => {
+    if (imOrt) return ortBegehbar(x, z);
     const d = river.depthAt(x, z);
-    if (d > 1.05 || z < Z_MIN || z > Z_PARK) return false;
+    if (d > 1.05 || z < Z_MIN || z > Z_RAND + 2) return false;
     // Unterhalb der Strecke gibt es nur noch den Weg. Wer zum Auto will, bleibt auf dem
     // Pfad - das haelt den Spieler aus dem offenen Gelaende, ohne eine Wand zu bauen,
     // und macht aus dem Hinuntergehen eine Strecke statt einer Flaeche.
-    if (z > Z_MAX - 1) { const zu = river.zugang(x, z); if (zu && zu.k > 0.15) return true; }
+    // Unterhalb der Strecke gibt es den Pfad und die Strasse. Auf der Strasse geht man
+    // nicht gern, aber wer unten aus dem Auto steigt, muss zu Fuss zurueckkommen koennen.
+    if (z > Z_MAX - 1) {
+      const zu = river.zugang(x, z); if (zu && zu.k > 0.15) return true;
+      const st = river.strasse(x, z); if (st && st.k > 0.12) return true;
+    }
     if (z > Z_MAX) return false;
     // Fuenf Meter Uferstreifen statt einem. Dazu muss die Hoehengrenze mit: Auf fuenf
     // Metern steigt das Ufer meist ueber die alten 0,9 m, und dann haette die Boeschung
@@ -1553,8 +1569,8 @@ function updateMove(dt) {
     moveMsgT = 3;
     const tx = S.px + mx * 0.4, tz = S.pz + mz * 0.4, d = river.depthAt(tx, tz);
     toast(tz < Z_MIN ? T('Hier endet die Strecke. Oben kannst du sie von vorn beginnen.')
-      : tz > Z_PARK ? T('Dahinter liegt die Straße. Hier ist Schluss.')
-      : tz > Z_MAX ? T('Unterhalb der Strecke führt nur der Pfad. Bleib auf dem Weg.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
+      : tz > Z_RAND ? T('Hier endet das Revier. Weiter ins Tal geht es noch nicht.')
+      : tz > Z_MAX ? T('Unterhalb der Strecke führen nur Pfad und Straße. Bleib auf dem Weg.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
   }
   if (ox === S.px && oz === S.pz) return;
   S.walk = f; S.moveDir = Math.atan2(-(S.px - ox), -(S.pz - oz));
@@ -1572,6 +1588,214 @@ function updateMove(dt) {
   if (spk) toast(T('Fisch vergrämt! Langsam waten und Abstand zu den Standplätzen halten.'), 3800);
   if (save.tut === 0 || save.tut === 1) { /* Tipp bleibt */ }
 }
+// ---------- Der Ort ----------
+// Am Talausgang jedes Reviers liegt dasselbe Dorf. Dort steht der Outfitter, und dort
+// loest man die Angelkarte fuer die naechste Strecke.
+//
+// Die Karte ist der Grund, warum es den Ort gibt. Frueher sprang das naechste Revier
+// auf, sobald der letzte Fisch im Kescher lag - mitten im Drillbildschirm, als
+// Nebensatz. Jetzt ist die Strecke "durch", und die Karte dafuer holt man sich: Auto,
+// Strasse, Bruecke, Dorf, Laden. Das ist ein Weg, und ein Weg ist eine Belohnung.
+let imOrt = false;
+const ortNah = (p, r = 3.6) => Math.hypot(S.px - p.x, S.pz - p.z) < r;
+// Was gerade in Reichweite ist: der Laden, das Gasthaus oder das Revierbrett.
+function ortZiel() {
+  if (!imOrt || S.mode !== 'idle') return null;
+  for (const h of ORT.haeuser) if (h.tuer && ortNah(h.tuer)) return h.id === 'laden' ? 'laden' : 'gasthaus';
+  if (ortNah(ORT.brett, 4.0)) return 'brett';
+  return null;
+}
+
+// ---------- Die Kasse ----------
+// Opas Erbe lag nicht auf einem Konto, es lag im Tagebuch: Fuer jede Aufgabe, die man
+// aus seinen Eintraegen heraus loest, kommt etwas heraus. Dazu das, was die Bilder
+// bringen. Ausgegeben wird beides beim Outfitter.
+const geldPlus = n => { save.geld = (save.geld || 0) + n; return n; };
+const kasse = () => save.geld || 0;
+const kartePreis = () => KARTE_PREIS[REVIERE[Math.min(save.unlocked, REVIERE.length - 1)].season] || 60;
+
+// Was die Bilder noch bringen: bezahlt wird nur, was ein Bild besser ist als das, wofuer
+// schon Geld geflossen ist. Dieselbe Regel wie bei den Punkten - sonst verkauft man
+// hundertmal dasselbe Reh.
+function fotoWert() {
+  let sum = 0, n = 0;
+  for (const k in save.album || {}) { const e = save.album[k], d = e.pkt - (e.verkauft || 0); if (d > 0) { sum += d * FOTO_LOHN; n++; } }
+  return { sum: Math.round(sum), n };
+}
+function fotosVerkaufen() {
+  const w = fotoWert();
+  if (!w.n) return;
+  for (const k in save.album) { const e = save.album[k]; if (e.pkt > (e.verkauft || 0)) e.verkauft = e.pkt; }
+  geldPlus(w.sum); persist(); sfx.chime();
+  toast(T('{0} Bilder verkauft: {1}', w.n, geld(w.sum)), 4200);
+  showLaden();
+}
+
+// Der Tresen: Karte loesen, Bilder verkaufen, Geraet ansehen. Was gerade nichts hergibt,
+// steht trotzdem da - man soll sehen, dass es den Weg gaebe.
+function showLaden() {
+  const w = fotoWert(), offen = karteOffen(), pr = kartePreis();
+  const rv = offen ? REVIERE[save.unlocked] : null;
+  let h = `<h2>${T('Outfitter')}</h2><p class="small">${T('In der Kasse:')} <b>${geld(kasse())}</b></p>`;
+  if (offen) {
+    h += `<p>${T('Angelkarte für {0}', rv.name)} – <b>${geld(pr)}</b></p>`;
+    h += kasse() >= pr
+      ? `<button class="primary" data-act="karte">${T('Angelkarte lösen')}</button>`
+      : `<p class="small">${T('Dafür reicht es noch nicht. Es fehlen {0}.', geld(pr - kasse()))}</p>`;
+  } else h += `<p class="small">${T('Keine Karte fällig – fisch erst die Strecke durch, die du hast.')}</p>`;
+  if (w.n) h += `<button class="ghost" data-act="fotos">${T('{0} Bilder verkaufen – {1}', w.n, geld(w.sum))}</button>`;
+  h += `<button class="ghost" data-act="rig">${T('Gerät ansehen')}</button><button class="ghost" data-act="close">${T('Hinaus')}</button>`;
+  openModal(h);
+}
+
+// Eine Karte liegt bereit, wenn eine Strecke durch ist und die naechste noch fehlt.
+const karteOffen = () => (save.frei || save.unlocked) > save.unlocked && save.unlocked < REVIERE.length;
+
+function karteLoesen() {
+  if (!karteOffen()) return;
+  const pr = kartePreis();
+  if (kasse() < pr) { toast(T('Dafür reicht es noch nicht. Es fehlen {0}.', geld(pr - kasse())), 4000); return; }
+  save.geld = kasse() - pr;
+  const i = save.unlocked;                       // genau das Revier, das jetzt dazukommt
+  save.unlocked = Math.min(save.frei, REVIERE.length);
+  const rv = REVIERE[i];
+  const neu = rv.season !== REVIERE[i - 1].season;
+  if (!save.pages.includes(rv.id)) save.pages.push(rv.id);
+  const gift = seasonGift();
+  persist(); sfx.tick();
+  openModal(`<h2>${T('Angelkarte gelöst')}</h2>
+    <p>${T('Der Outfitter trägt dich ein und schiebt dir die Karte über den Tresen.')} ${T('Bezahlt: {0}. In der Kasse bleiben {1}.', geld(pr), geld(kasse()))}</p>
+    <div class="lvl">${neu ? T('Neue Staffel freigeschaltet:') + ' ' + T(SEASONS[rv.season - 1]) + '<br>' : ''}${T('Neues Revier freigeschaltet:')} ${rv.name}${gift ? '<br>' + T('Neu im Rig: Indikator-Rute und Trockenfliegen-Rute.') : ''}</div>
+    <button class="primary" data-act="goto" data-i="${i}" data-p="1">${T('Hinfahren')}</button>
+    <button class="ghost" data-act="close">${T('Noch hierbleiben')}</button>`);
+}
+
+function enterOrt() {
+  imOrt = true;
+  const pal = REVIERE[save.revier].pal;
+  fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
+  river = world.buildOrt(cond, pal);
+  applyWind(); applyRegen();
+  world.setPolar(save.level >= 2);
+  S.auto = null; world.setFahrt(false); sfx.setMotor(0);
+  S.px = ORT.ein.x + 2.2; S.pz = ORT.ein.z - 3.2; S.yaw = 0; S.pitch = 0;
+  world.camX = S.px; world.camZ = S.pz;
+  S.mode = 'idle'; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
+  sfx.setRiver(0, cond.light.id);
+  restTip(); updateHUD(); updateTip(); updateGauges();
+  toast(karteOffen() ? T('Im Ort. Der Outfitter hat eine Karte für dich.') : T('Im Ort. Zum Weiterfahren: die Straße nach Süden.'), 5000);
+}
+
+// Wo man im Ort gehen darf: auf Strasse und Platz, aber nicht durch Waende.
+const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && Math.hypot(x, z) < 72;
+const ortFahrbar = (x, z) => river.strasseY(x, z) != null && river.hausD(x, z) > 2.4 && z > ORT.aus - 2 && z < 58;
+
+// ---------- Das Auto ----------
+// Der Wagen steht auf dem Kies, und man kann sich hineinsetzen. Von da an fuehrt der
+// Stick nicht mehr die Beine, sondern Gas und Lenkung.
+//
+// Gefahren wird nur unterhalb der Strecke. Das ist keine Willkuer: Oberhalb steht das
+// Wasser, in dem gefischt wird, und ein Auto im Revier waere nicht nur unsinnig, es
+// wuerde auch jeden Fisch auf sechzig Metern vertreiben. Die Grenze ist dieselbe, die
+// schon fuer den Weg gilt.
+const autoSteht = () => world.autoSteht;
+const autoNah = () => { const a = autoSteht(); return !!a && S.mode === 'idle' && !S.auto && Math.hypot(S.px - a.x, S.pz - a.z) < 3.8; };
+
+// Wo das Auto hin darf: auf dem Kiesplatz und auf der Strasse. Querfeldein geht nicht -
+// nicht aus Strenge, sondern weil dort Baeume stehen, die Kamera im Laub landet und man
+// nach zwanzig Metern im Fluss steht. Eine Fahrbahn ist eine Fahrbahn.
+function fahrbar(x, z) {
+  if (!river) return false;
+  if (imOrt) return ortFahrbar(x, z);
+  if (z < Z_MAX + 1.5 || z > Z_RAND + 1.5) return false;
+  if (river.strasseY(x, z) != null) return true;
+  const zu = river.zugang(x, z);
+  return !!(zu && zu.park && zu.k > 0.25);
+}
+
+// Die Hoehe, auf der der Wagen liegt: auf der Bruecke das Deck, sonst der Boden.
+const fahrY = (x, z) => { const y = river.strasseY(x, z); return y == null ? river.heightAt(x, z) : y; };
+
+function toAuto(on) {
+  if (on && !autoNah()) return;
+  if (!on && S.mode !== 'fahren') return;
+  const st = autoSteht();
+  if (on) {
+    S.auto = { x: st.x, z: st.z, yaw: st.ry, v: 0, rad: 0 };
+    S.mode = 'fahren'; S.yaw = 0; S.pitch = 0;
+    world.setFahrt(true);
+    sfx.start(); sfx.setMotor(0.12);
+    toast(T('Stick vor und zurück: Gas und Bremse. Seitlich: lenken.'), 4200);
+  } else {
+    // Aussteigen auf der Fahrerseite, und erst, wenn der Wagen steht.
+    const a = S.auto, c = Math.cos(a.yaw), sn = Math.sin(a.yaw);
+    let x = a.x - c * 1.7, z = a.z + sn * 1.7;
+    if (!begehbar(x, z)) { x = a.x + c * 1.7; z = a.z - sn * 1.7; }   // dann eben auf der anderen Seite
+    if (!begehbar(x, z)) { x = a.x; z = a.z; }
+    S.px = x; S.pz = z; S.auto = null; S.mode = 'idle';
+    world.setFahrt(false); sfx.setMotor(0);
+    world.autoSteht = { x: world.autoGrp.position.x, y: world.autoGrp.position.y, z: world.autoGrp.position.z, ry: world.autoGrp.rotation.y };
+  }
+  restTip(); updateHUD(); updateTip(); updateGauges();
+}
+
+// Ob man an einer Stelle stehen kann - fuer das Aussteigen. Dieselbe Pruefung wie beim
+// Gehen, nur ohne die Meldung.
+const begehbar = (x, z) => river && z > Z_MAX - 1 && z <= Z_RAND + 2 && river.depthAt(x, z) < 0.9
+  && (river.strasseY(x, z) != null || (() => { const zu = river.zugang(x, z); return !!(zu && zu.k > 0.15); })());
+
+// Die Fahrt selbst. Kein Fahrzeugmodell mit Federung und Reifenschlupf - ein Kombi auf
+// einem Feldweg, und mehr soll es auch nicht sein: Gas, Rollwiderstand, Lenkung, die
+// erst greift, wenn sich etwas dreht. Stehend lenkt kein Auto.
+function updateFahrt(dt) {
+  const a = S.auto; if (!a || modalOpen()) return;
+  let mx = S.joy.x + (K.right - K.left), mz = S.joy.z + (K.down - K.up);
+  const gas = -clamp(mz, -1, 1), lenk = clamp(mx, -1, 1);
+  // Bremsen geht schneller als beschleunigen, und rueckwaerts bleibt langsam.
+  a.v += (gas >= 0 ? gas * 6.2 : gas * 9.5) * dt;
+  a.v *= Math.pow(0.62, dt);
+  a.v = clamp(a.v, -4.2, 12.5);
+  if (Math.abs(a.v) < 0.05) a.v = 0;
+  const griff = Math.min(1, Math.abs(a.v) / 3.2);
+  a.yaw -= lenk * dt * 1.45 * griff * Math.sign(a.v || 1);
+  const nx = a.x + Math.sin(a.yaw) * a.v * dt, nz = a.z + Math.cos(a.yaw) * a.v * dt;
+  if (fahrbar(nx, nz)) { a.x = nx; a.z = nz; }
+  else {
+    a.v *= 0.25;
+    if (moveMsgT <= 0) { moveMsgT = 4; toast(nz <= Z_MAX + 1.5 ? T('Da hinauf führt kein Weg. Zu Fuß weiter.') : T('Hier geht es nicht weiter.')); }
+  }
+  // Der Angler sitzt im Wagen: Seine Lage ist die des Wagens, damit Klang, Regen und
+  // alles Weitere ihm folgen, ohne dass es davon wissen muss.
+  S.px = a.x; S.pz = a.z; S.face = a.yaw + Math.PI;
+  // Die Kamera haengt hinter dem Wagen, nicht hinter dem Blick: Sie folgt der
+  // Fahrtrichtung weich nach. Ohne das steht sie vor dem Auto und sieht ihm beim
+  // Wegfahren zu - beim ersten Versuch schaute man genau auf das eigene Dach.
+  { const d2 = ((a.yaw + Math.PI - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    S.yaw += d2 * Math.min(1, dt * 2.6); }
+  a.rad += a.v * dt / 0.33;   // Radstellung, damit sich die Raeder mitdrehen
+
+  // Am Talausgang geht die Strasse ins Dorf. Im Dorf fuehrt sie nach Sueden wieder
+  // hinaus - und wer dort hinausfaehrt, sucht sich ein Revier aus.
+  if (!imOrt && a.z > Z_RAND - 2.5 && !Load.hold) {
+    S.auto.v = 0;
+    showLoader(T('Das Tal hinunter'), T('Das Dorf'), '', T('Unterwegs …'));
+    Load.hold = true;
+    setTimeout(() => { enterOrt(); Load.hold = false; Load.frames = 0; }, 600);
+    return;
+  }
+  if (imOrt && a.z < ORT.aus + 1.5 && !modalOpen()) { S.auto.v = 0; toAuto(false); showJournal('rev'); return; }
+
+  const g = world.autoGrp; if (!g) return;
+  g.position.set(a.x, fahrY(a.x, a.z), a.z);
+  // Neigung aus dem Gelaende: zwei Meter vor und hinter der Achse abgetastet, dazu quer.
+  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw);
+  const hv = fahrY(a.x + sx * 2, a.z + sz * 2), hh = fahrY(a.x - sx * 2, a.z - sz * 2);
+  const hl = fahrY(a.x - sz * 0.95, a.z + sx * 0.95), hr = fahrY(a.x + sz * 0.95, a.z - sx * 0.95);
+  g.rotation.set(Math.atan2(hh - hv, 4) * 0.9, a.yaw, Math.atan2(hl - hr, 1.9) * 0.9, 'YXZ');
+  sfx.setMotor(0.1 + Math.min(1, Math.abs(a.v) / 12.5) * 0.9);
+  world.autoRaeder(a.rad);
+}
+
 function kickSample() {
   if (S.mode !== 'idle') return;
   cond.sampled = true; if (save.cond) save.cond.sampled = true; persist();
@@ -1669,6 +1893,7 @@ function showPage(key, fresh) {
 }
 function showJournal(tab = 'rev') {
   let h = `<h2>${T('Tagebuch')}</h2><div class="tabs"><button data-act="jtab" data-t="rev" class="${tab === 'rev' ? 'on' : ''}">${T('Reviere & Aufgaben')}</button><button data-act="jtab" data-t="pages" class="${tab === 'pages' ? 'on' : ''}">${T('Opas Seiten')}</button><button data-act="jtab" data-t="log" class="${tab === 'log' ? 'on' : ''}">${T('Fangbuch')}</button><button data-act="jtab" data-t="album" class="${tab === 'album' ? 'on' : ''}">${T('Album')}</button></div>`;
+  h += `<p class="small">${T('In der Kasse:')} <b>${geld(kasse())}</b>${karteOffen() ? ' · ' + T('Beim Outfitter wartet eine Angelkarte für {0}.', geld(kartePreis())) : ''}</p>`;
   if (tab === 'log') return showLog(h);
   if (tab === 'album') return showAlbum(h);
   if (tab === 'rev') {
@@ -1678,7 +1903,7 @@ function showJournal(tab = 'rev') {
       h += `<div class="card ${locked ? 'locked' : ''}"><div class="row"><div><b>${locked ? '🔒 ' : ''}${rv.name}</b><div class="small">${rv.sub}</div></div>`;
       if (!locked) h += here ? `<span class="chip">${T('Du bist hier')}</span>` : `<button class="mini" data-act="goto" data-i="${i}">${T('Hier fischen')}</button>`;
       h += `</div>`;
-      if (locked) h += `<div class="small">${T('Erfülle alle Aufgaben in „{0}".', REVIERE[i - 1].name)}</div>`;
+      if (locked) h += `<div class="small">${i === save.frei ? T('Erfülle alle Aufgaben in „{0}".', REVIERE[i - 1].name) : T('Freigefischt – die Angelkarte holst du beim Outfitter im Ort.')}</div>`;
       else h += `<ul class="quests">${rv.quests.map(q => `<li class="${save.quests[q.id] ? 'ok' : ''}">${save.quests[q.id] ? '✓' : '○'} ${q.text}</li>`).join('')}</ul>`;
       h += `</div>`;
     });
@@ -1950,6 +2175,9 @@ $('modalBody').addEventListener('click', e => {
   const a = b.dataset.act;
   if (a === 'close') closeModal();
   else if (a === 'release') { closeModal(); const f = S.afterRelease; S.afterRelease = null; f && f(); }
+  else if (a === 'karte') { closeModal(); karteLoesen(); }
+  else if (a === 'fotos') { closeModal(); fotosVerkaufen(); }
+  else if (a === 'rig') { closeModal(); showRig(); }
   else if (a === 'goto') { closeModal(); const pg = b.dataset.p; travel(+b.dataset.i, () => { enterRevier(+b.dataset.i); toast(REVIERE[save.revier].name + ' – ' + REVIERE[save.revier].sub); if (pg) showPage(REVIERE[save.revier].id, false); }); }
   else if (a === 'jtab') showJournal(b.dataset.t);
   else if (a === 'selfly') { save.sel[flyKey()] = b.dataset.id; applyRig(); persist(); sfx.tick(); rerig(); }
@@ -2026,6 +2254,14 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) joy.addEv
 $('btnStone').addEventListener('click', () => lowOk() && kickSample());
 $('btnSwap').addEventListener('click', () => lowOk() && swapRig());
 $('btnGun').addEventListener('click', () => { sfx.start(); toGun(S.mode !== 'gun'); });
+$('btnOrt').addEventListener('click', () => {
+  sfx.start();
+  const z = ortZiel();
+  if (z === 'laden') showLaden();
+  else if (z === 'gasthaus') showJournal();
+  else if (z === 'brett') showJournal('rev');
+});
+$('btnAuto').addEventListener('click', () => { sfx.start(); if (S.mode === 'fahren') { if (Math.abs(S.auto.v) > 0.6) return toast(T('Erst anhalten.')); toAuto(false); } else toAuto(true); });
 $('btnFoto').addEventListener('click', () => { sfx.start(); toFoto(S.mode !== 'foto'); });
 // Die Beschriftung sofort setzen, nicht erst im naechsten Bild: Ein Knopf, der auf den
 // Druck nicht antwortet, fuehlt sich kaputt an.
@@ -2287,6 +2523,19 @@ function updateGauges() {
     const sm = gn.querySelector('small'); if (sm.textContent !== lb) sm.textContent = lb;
     if (gn.firstChild.nodeValue !== zc) gn.firstChild.nodeValue = zc;
     gn.classList.toggle('on', im);
+    { const oz = ortZiel(), ob = $('btnOrt'), zeigO = !!oz && !modalOpen();
+      ob.classList.toggle('hidden', !zeigO);
+      if (zeigO) {
+        const lb = oz === 'laden' ? (karteOffen() && kasse() >= kartePreis() ? T('Angelkarte') : T('Outfitter')) : oz === 'gasthaus' ? T('Gasthaus') : T('Reviere');
+        const sm = ob.querySelector('small'); if (sm.textContent !== lb) sm.textContent = lb;
+        const zc = oz === 'laden' ? (karteOffen() && kasse() >= kartePreis() ? '🎫' : '🪝') : oz === 'gasthaus' ? '🍲' : '🗺';
+        if (ob.firstChild.nodeValue !== zc) ob.firstChild.nodeValue = zc;
+      } }
+    const au = $('btnAuto'), zeigA = (autoNah() || S.mode === 'fahren') && !modalOpen();
+    au.classList.toggle('hidden', !zeigA);
+    { const imA = S.mode === 'fahren', lbA = T(imA ? 'Aussteigen' : 'Einsteigen');
+      const smA = au.querySelector('small'); if (smA.textContent !== lbA) smA.textContent = lbA;
+      au.classList.toggle('on', imA); }
     $('btnZoom').classList.toggle('hidden', !anschlag());
     zoomLabel();
     $('hud').classList.toggle('gunmode', S.mode === 'gun');
@@ -2357,7 +2606,8 @@ function frame(now) {
   S.t += dt;
   const paused = modalOpen() && S.mode !== 'landed' && S.mode !== 'title';
   if (!paused) {
-    S.walk = 0; updateMove(dt);
+    S.walk = 0;
+    if (S.mode === 'fahren') updateFahrt(dt); else updateMove(dt);
     tickUhr(dt);
     tickRegen(dt);
     updateHatch(dt);
@@ -2533,7 +2783,7 @@ function frame(now) {
   } else S.stepD = 0.55;
   S.sx = S.px; S.sz = S.pz;
   world.lift = S.mode === 'drift' || S.mode === 'cast' ? 1 : S.mode === 'fight' ? 0.7 : 0;
-  world.update(dt, S.t, S.px, S.pz, groundY(), focus);
+  world.update(dt, S.t, S.px, S.pz, S.mode === 'fahren' ? 0.56 + clamp(fahrY(S.px, S.pz), -1.05, 2.6) : groundY(), focus);
   // Jetzt steht das Bild im Zeichenpuffer - und nur jetzt. Eine Zeile spaeter, in einem
   // anderen Ereignis, gaebe der Browser ohne preserveDrawingBuffer nur noch Schwarz her.
   if (S.schnapp) fotoFertig();
@@ -2613,9 +2863,20 @@ $('langs').addEventListener('click', e => { const b = e.target.closest('[data-la
     const at = k => Math.max(0, REVIERE.findIndex(r => r.id === OLD[Math.min(k, OLD.length - 1)]));
     save.unlocked = at(save.unlocked - 1) + 1; save.revier = at(save.revier); save.v = 2; ch = true;
   }
-  while (save.unlocked < REVIERE.length && REVIERE[save.unlocked - 1].quests.every(q => save.quests[q.id])) {
-    const id = REVIERE[save.unlocked].id; save.unlocked++; ch = true;
-    if (!save.pages.includes(id)) save.pages.push(id);
+  // Was verdient ist, steht in save.frei; befischen darf man es erst, wenn die Karte im
+  // Ort geloest ist (save.unlocked). Fuer alte Spielstaende ist beides dasselbe - wer
+  // eine Strecke schon offen hatte, soll sie nicht zurueckbekommen.
+  save.frei = Math.max(save.frei || 0, save.unlocked);
+  while (save.frei < REVIERE.length && REVIERE[save.frei - 1].quests.every(q => save.quests[q.id])) { save.frei++; ch = true; }
+  if (save.v < 4) { save.v = 4; ch = true; }
+  // Wer schon gespielt hat, faengt nicht bei null an: Was er sich erfischt hat, ist
+  // bezahlt. Fuer jede erledigte Aufgabe nachtraeglich der Lohn, abzueglich der Karten,
+  // die er dafuer ohnehin schon hat.
+  if (save.geld == null) {
+    let g = 0;
+    for (const rv of REVIERE) for (const q of rv.quests) if (save.quests[q.id]) g += AUFGABE_LOHN * rv.season;
+    for (let k = 1; k < save.unlocked; k++) g -= KARTE_PREIS[REVIERE[k].season] || 60;
+    save.geld = Math.max(0, Math.round(g)); ch = true;
   }
   if (save.v < 3) {   // neue Stufenkurve: bisher gesammelte XP auf die 30 Stufen umrechnen
     let tot = save.xp; for (let l = 1; l < save.level; l++) tot += 70 + 50 * l;
@@ -2633,4 +2894,4 @@ showLoader(T('Ein Euro-Nymphing-Abenteuer'), '', T('Das Erbe der Smaragda'), T('
 
 enterRevier(Math.min(save.revier, save.unlocked - 1), true);
 requestAnimationFrame(frame);
-window.__nm = { S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, nacht, nachtK, darfSteigen, regenR, regenK, guss, tickRegen, regenWende, applyRegen, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };
+window.__nm = { enterOrt, karteLoesen, karteOffen, ortZiel, S, world, sfx, net, castAim, aimStart, castBand, get netRevier() { return netRevier; }, get save() { return save; }, get fish() { return fish; }, get river() { return river; }, get cond() { return cond; }, doCast, strike, startFight, landed, enterRevier, hand, fleeFish, startBite, kickSample, startHatch, endHatch, updateKormoran, updateOtter, toGun, shoot, wildZiel, windWeit, windDrift, windArt, leeLage, windWuerfeln, applyWind, nacht, nachtK, darfSteigen, regenR, regenK, guss, tickRegen, regenWende, applyRegen, tickUhr, setzLicht, lichtJetzt, uhrText, lichtVonUhr, uhrFuerLicht, toFoto, fotoMotiv, fotoAusloesen, fotoFertig, FOTO, closeModal, makeFish, flyMatch, get respawn() { return respawn; } };

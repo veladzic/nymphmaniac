@@ -2,10 +2,10 @@
 (async () => {
   Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {};
   const D = await import('/js/data.js');
-  const nm = window.__nm, { FLIES, BEADS, TIPPETS, REVIERE, PAGES, MAX_LEVEL } = D;
+  const nm = window.__nm, { FLIES, BEADS, TIPPETS, REVIERE, PAGES, MAX_LEVEL, KARTE_PREIS } = D;
   const RUNS = window.__simRuns || 8, BLIND = !!window.__simBlind;
   const fresh = () => ({ level: 1, xp: 0, material: 4, flies: { pt: 4, walt: 4 }, sel: { fly: 'pt', dry: 'adams', bead: 3.0, tippet: 0.14 }, rig: { mode: 'euro', ind: 'nz', depth: 1.0 },
-    unlocked: 1, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 4, set: { help: true, vib: false, sound: false, vol: 0, assist: true, gfx: true, clear: false }, total: 0, started: true });
+    unlocked: 1, frei: 1, geld: 0, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 4, set: { help: true, vib: false, sound: false, vol: 0, assist: true, gfx: true, clear: false }, total: 0, started: true });
   // welcher Fisch bringt welche Aufgabe voran
   const P = {
     r1: f => f.lie.rock, r2: f => f.species === 'regenbogen' && f.len >= 36, b1: f => f.lie.type === 'Gumpen', q3: f => f.lie.type === 'Gumpen',
@@ -91,6 +91,20 @@
         for (const r of nm.respawn.splice(0)) nm.fish.push(nm.makeFish(r.lie));   // Standplatz wird neu besetzt (im Spiel nach 100 s)
         // gesperrtes Geraet montiert?
         for (const [k, arr, key] of [['bead', BEADS, 'mm'], ['tippet', TIPPETS, 'd']]) { const it = arr.find(x => x[key] === s.sel[k]); if (!it || it.level > s.level) rec.notes.push('gesperrtes ' + k); }
+      }
+      // Die Fahrt zum Outfitter: Was am Wasser verdient wurde (s.frei), wird im Ort zur
+      // Angelkarte. Der Bot faehrt nicht, er loest sie hier - sonst stuende er nach dem
+      // ersten Revier vor einer verschlossenen Strecke, obwohl er sie sich erfischt hat.
+      if ((s.frei || 0) > s.unlocked) {
+        const naechste = REVIERE[s.unlocked], preis = KARTE_PREIS[naechste.season] || 60;
+        // Hier faellt die Probe aufs Exempel: Reicht das Geld, das die Aufgaben dieser
+        // Strecke gebracht haben, fuer die Karte der naechsten? Wenn nicht, steht der
+        // Spieler vor einem Schalter, an dem es nicht weitergeht - und das ist ein Fehler.
+        if ((s.geld || 0) < preis) { out.errors.push(`run ${run}: ${rv.id} -> ${naechste.id}: Karte kostet ${preis}, Kasse ${Math.round(s.geld || 0)}`); break; }
+        s.geld -= preis;
+        s.unlocked = Math.min(s.frei, REVIERE.length);
+        if (!s.pages.includes(naechste.id)) s.pages.push(naechste.id);
+        rec.karte = naechste.id; rec.kasse = Math.round(s.geld);
       }
       rec.lvlOut = s.level; rec.matFlies = Object.values(s.flies).reduce((a, b) => a + b, 0);
       for (const k in rec.blocked) rec.blocked[k] = `braucht Stufe ${rec.blocked[k].need}, war ${rec.blocked[k].at}, ${rec.blocked[k].fish} Fische gewartet`;

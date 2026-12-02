@@ -5,6 +5,7 @@ export const Z_MIN = -56;    // am weitesten stromauf
 export const Z_MAX = 2;      // unterhalb davon wird nicht mehr gefischt
 export const Z_PARK = 24;    // Kiesplatz an der Strasse: hier endet die begehbare Welt
 export const Z_BRUECKE = 30; // die Bruecke, von der die Strecke immer schon geredet hat
+export const Z_RAND = 62;    // wo das Revier aufhoert und die Fahrt ins Tal beginnt
 
 export function mulberry32(a) {
   return function () {
@@ -172,6 +173,54 @@ export function makeRiver(rv) {
     return pk >= wg ? { k: pk, y: PARK.y, park: true } : { k: wg, y: p.y, park: false };
   }
 
+  // ---------------------------------------------------------------------------
+  // Die Strasse. Sie beginnt am Kiesplatz, laeuft am Ufer hinunter, geht bei Z_BRUECKE
+  // ueber die Bruecke auf die andere Seite und verlaesst das Revier bei Z_RAND.
+  //
+  // Auf dem Land liegt sie wie der Pfad im Gelaende selbst. Ueber dem Fluss nicht: Dort
+  // wuerde aus der Fahrbahn ein Damm quer durch das Wasser. Die Bruecke ist ein eigenes
+  // Netz, und das Auto erfaehrt ihre Hoehe aus strasseY - das Gelaende darunter bleibt
+  // Flussbett.
+  const bruecke = { z: Z_BRUECKE, halb: 1.75 };
+  bruecke.y = bankH(cx(Z_BRUECKE) + halfW + 3.5, Z_BRUECKE, true) + 1.2;
+
+  // Die Bruecke wird quer ueberfahren, nicht schraeg: Die drei mittleren Knoten liegen
+  // alle auf ihrer Hoehe und auf ihrer z-Linie. Schraeg waere der Wagen nach drei Metern
+  // neben dem Deck - es ist vier Meter breit, die Fahrbahn zwei.
+  const STR = [[parkU, PARK.z + 1.0], [halfW + 5.0, Z_BRUECKE], [0, Z_BRUECKE], [-(halfW + 5.0), Z_BRUECKE], [-(halfW + 9.0), 40], [-(halfW + 9.0), Z_RAND]]
+    .map(([u, z]) => { const x = cx(z) + u; return { x, z, y: 0, u }; });
+  for (let i = 0; i < STR.length; i++) STR[i].y = (i >= 1 && i <= 3) ? bruecke.y : bankH(STR[i].x, STR[i].z, true);
+  const STR_W = 2.3, STR_R = 4.4;   // feste Fahrbahn, dann der ausgefahrene Rand
+
+  function strNah(x, z) {
+    let bd = 1e9, by = 0;
+    for (let i = 0; i < STR.length - 1; i++) {
+      const a = STR[i], b = STR[i + 1], dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      if (d < bd) { bd = d; by = a.y + (b.y - a.y) * t; }
+    }
+    return { d: bd, y: by };
+  }
+
+  // Wie sehr eine Stelle zur Strasse gehoert, und wie hoch sie dort liegt.
+  function strasse(x, z) {
+    if (z < Z_MAX + 2) return null;
+    const p = strNah(x, z);
+    if (p.d > STR_R) return null;
+    return { k: 1 - smooth(STR_W, STR_R, p.d), y: p.y, d: p.d, bruecke: Math.abs(x - cx(z)) < halfW + 1.4 };
+  }
+
+  // Die Hoehe, auf der ein Fahrzeug dort liegt. Ueber dem Fluss ist es das Deck und nur
+  // das Deck - dort gibt es keinen Boden, mit dem sich etwas mitteln liesse.
+  // Ausserhalb der Strasse gibt es keine Hoehe: dort faehrt niemand.
+  function strasseY(x, z) {
+    const st = strasse(x, z);
+    if (!st) return null;
+    if (st.bruecke) return st.y;
+    return heightAt(x, z) * (1 - st.k) + st.y * st.k;
+  }
+
   // Wie weit eine Stelle vom Zugang weg ist: zur Pfadmitte, oder zum Rand des Platzes.
   // Daran entscheidet die Welt, welcher Baum noch stehen darf - nicht an einem festen
   // Abstand, sondern an seiner eigenen Krone. Eine grosse Fichte hat fuenf Meter Schirm
@@ -187,6 +236,10 @@ export function makeRiver(rv) {
     let h = bankH(x, z, false);
     const zu = zugang(x, z);
     if (zu) h += (zu.y - h) * zu.k;   // Platz und Pfad ziehen den Hang auf ihre eigene Hoehe
+    if (z > Z_MAX + 2) {              // und die Strasse auch - aber nur an Land
+      const p = strNah(x, z);
+      if (p.d <= STR_R) { const k = 1 - smooth(STR_W, STR_R, p.d); h += (p.y - h) * k * 0.9; }
+    }
     return lf + Math.max(0.02, h);
   }
 
@@ -220,5 +273,5 @@ export function makeRiver(rv) {
     if (valid(x, zz) && far(x, zz)) lies.push({ x, z: zz, type: 'Rinne' });
   }
 
-  return { rv, rocks, pools, lies, halfW, chan, cx, dcx, off, depthAt, speedAt, heightAt, falls, lift, sideFalls, zugang, zugangD, bankH, PARK, PFAD };
+  return { rv, rocks, pools, lies, halfW, chan, cx, dcx, off, depthAt, speedAt, heightAt, falls, lift, sideFalls, zugang, zugangD, bankH, PARK, PFAD, strasse, strasseY, STR, bruecke };
 }

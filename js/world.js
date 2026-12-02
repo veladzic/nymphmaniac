@@ -1,6 +1,7 @@
 // 3D-Welt v2: realistischeres Wasser, Licht & Schatten, Vegetation, Felsen, Berge, Angler, Fische
 import * as THREE from './three.module.min.js';
 import { makeRiver, mulberry32, vnoise, LANE_X, Z_BRUECKE } from './river.js';
+import { ORT, makeOrt } from './ort.js';
 import { LOOK as FISH_LOOK } from './fishart.js';
 import { Fauna } from './fauna.js';
 
@@ -1781,9 +1782,10 @@ export class World {
       else { const g = smooth(0.22, 0.5, hl + (n - 0.5) * 0.25); tmp.setRGB(1.04, 1.02, 0.98).lerp(_c.copy(grassTint).multiplyScalar(0.8 + fbm(x * 0.12, z * 0.12) * 0.45), g); wG = g; wP = 1 - g; }
       // Kiesplatz und Trampelpfad: dort liegt der Kies frei. Der Rand franst aus, sonst
       // saehe der Weg wie mit dem Lineal gezogen aus - und ausgetreten wird nie gerade.
-      const zu = river.zugang(x, z);
-      if (zu) {
-        const kk = Math.min(1, zu.k * (0.78 + 0.34 * vnoise(x * 1.6 + 3, z * 1.6)));
+      const zu = river.zugang(x, z), stx = river.strasse(x, z);
+      if (zu || stx) {
+        const roh = Math.max(zu ? zu.k : 0, stx ? stx.k : 0);
+        const kk = Math.min(1, roh * (0.78 + 0.34 * vnoise(x * 1.6 + 3, z * 1.6)));
         tmp.lerp(_c.setRGB(1.02, 1.0, 0.95).multiplyScalar(0.84 + n * 0.3), kk);
         wP = wP * (1 - kk) + kk; wG *= 1 - kk; wR *= 1 - kk;
       }
@@ -1937,7 +1939,7 @@ export class World {
       _po.set(x, h - 0.04, z);
       _sc.set(r * (1 + rnd() * 0.25), r * (0.85 + rnd() * 0.35) * 0.8, r * (1 + rnd() * 0.25));
       _qt.setFromEuler(_eu.set(0, rnd() * 6.3, 0));
-      const zud = river.zugang(x, z); if (zud && zud.k > 0.3) continue;   // erst nach allen Zufallszahlen: die Reihenfolge muss stehen bleiben
+      const zud = river.zugang(x, z), sts = river.strasse(x, z); if ((zud && zud.k > 0.3) || (sts && sts.k > 0.25)) continue;   // erst nach allen Zufallszahlen: die Reihenfolge muss stehen bleiben
       (deco.get(g) || deco.set(g, []).get(g)).push(_mx.clone().compose(_po, _qt, _sc));
     }
     for (const [g, list] of deco) {
@@ -2028,7 +2030,12 @@ export class World {
     // rechnet: Reicht der Schirm bis auf den Pfad, steckt sie beim Hinuntergehen im Laub
     // und blendet auf die Sicht des Anglers um - der Weg waere dann ein Tunnel. Gras und
     // Farn duerfen bleiben, die stehen unter der Kamera.
-    const wegFrei = (q, r) => river.zugangD(q.x, q.z) > r * q.s + 1.0;
+    const wegFrei = (q, r) => {
+      const n = r * q.s + 1.0;
+      if (river.zugangD(q.x, q.z) <= n) return false;
+      const st = river.strasse(q.x, q.z);
+      return !(st && st.d <= n);
+    };
     const clearOf = (q, r, m = 1.2) => Math.abs(river.off(q.x, q.z)) - river.halfW >= m + r * q.s + 0.45;   // der Angler (bis 1 m an Land) steht nie im Laub; im Wald darf es enger zugehen
     const spots = (n, place) => { const l = []; for (let i = 0; i < n * 4 && l.length < n; i++) { const q = place(); if (q) { q.ry = rnd() * 6.3; l.push(q); } } return l; };
     const bankSpot = (minO, maxO, pw, zMin = Z0 + 4, frei = 0) => {
@@ -2039,6 +2046,7 @@ export class World {
       // Baeume, Jungwuchs, Buesche, Gras, Farne, Schilf und Laub zugleich vom Weg - sie
       // kommen alle hier durch.
       const zu = river.zugang(x, z, frei); if (zu && zu.k > 0.22) return null;
+      const stv = river.strasse(x, z); if (stv && stv.k > 0.18) return null;   // und auf der Fahrbahn erst recht nicht
       return { x, z, y: h, side };
     };
     const shade = () => { const b = 0.78 + rnd() * 0.4; return new THREE.Color(b * (0.88 + rnd() * 0.2), b, b * (0.8 + rnd() * 0.25)); };
@@ -2212,6 +2220,23 @@ export class World {
     return river;
   }
 
+  // Am Steuer: Die Kamera rueckt weich nach hinten und oben, der Angler verschwindet (er
+   // sitzt ja drin), und die Rute liegt beiseite. Weich, weil ein Sprung der Kamera beim
+  // Einsteigen schlimmer aussaehe als jede falsche Hoehe.
+  // Die Raeder drehen sich mit der gefahrenen Strecke. Ohne das rutscht der Wagen
+  // ueber den Kies, als haette er Kufen - und genau so sieht es auch aus.
+  autoRaeder(ph) {
+    const r = this.autoGrp && this.autoGrp.userData.raeder;
+    if (!r) return;
+    for (const m of r) m.rotation.x = ph;
+  }
+
+  setFahrt(on) {
+    this._fahrtZiel = on ? 1 : 0;
+    if (this.angler) this.angler.visible = !on;
+    this.setRute(!on);
+  }
+
   // Laedt das Automodell genau einmal und haelt Geometrie und Textur bereit. Die Geometrie
   // wird dabei auf Kombimasse gezogen, und zwar je Achse statt gleichmaessig: Das Modell
   // ist von 2010 und stilisiert - 2,4 m breit bei 1,4 m Hoehe. Mit einem einzigen Massstab
@@ -2241,6 +2266,32 @@ export class World {
     return this._autoP;
   }
 
+  // Den Wagen irgendwo hinstellen - am Kiesplatz des Reviers oder am Dorfplatz. Beide
+  // brauchen denselben: dasselbe Modell, dieselbe Lackfarbe, denselben Rueckfall.
+  autoSetzen(parent, mat, box, C, rv, x, y, z, ry, obst) {
+    const autoG = new THREE.Group();
+    autoG.position.set(x, y, z);
+    autoG.rotation.y = ry;
+    parent.add(autoG);
+    this.autoGrp = autoG;   // das Spiel fasst ihn an, wenn jemand einsteigt
+    this.autoSteht = { x, y, z, ry };
+    if (obst) obst.push({ x, z, r2: 2.4 * 2.4 });   // die Kamera faehrt nicht durchs Blech
+    const lackC = rv.season === 4 ? 0x8d8577 : 0x53705e;
+    const kasten = this.autoKasten(mat, box, lackC);
+    autoG.add(kasten);
+    this.autoModell().then(src => {
+      if (!autoG.parent) return;   // das Revier ist laengst wieder abgeraeumt
+      autoG.remove(kasten);
+      kasten.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      const m = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({
+        map: src.map, color: C(lackC).multiplyScalar(1.5), roughness: 0.34, metalness: 0.45 }));
+      m.castShadow = m.receiveShadow = true;
+      autoG.add(m);
+      this.autoZubehoer(autoG, mat, box, lackC);
+    }).catch(() => { /* ohne Datei bleibt der Kasten stehen */ });
+    return autoG;
+  }
+
   // Raeder, Dachtraeger und Rutenrohr. Das Modell bringt nur die Karosserie mit - ohne
   // Raeder liegt sie im Gras, und ohne das Rohr auf dem Dach ist es irgendein Auto und
   // nicht das eines Anglers.
@@ -2248,10 +2299,12 @@ export class World {
     const reifen = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16); reifen.rotateZ(Math.PI / 2);
     const felge = new THREE.CylinderGeometry(0.17, 0.17, 0.228, 14); felge.rotateZ(Math.PI / 2);
     const gummi = mat(0x2a2a2c, { ro: 0.96 }), felgeM = mat(0x8d9296, { ro: 0.4, me: 0.75, roh: true });
+    const raeder = [];
     for (const sx of [-0.79, 0.79]) for (const sz of [1.36, -1.34]) {
-      const t = new THREE.Mesh(reifen, gummi); t.position.set(sx, 0.33, sz); t.castShadow = true; auto.add(t);
-      const f = new THREE.Mesh(felge, felgeM); f.position.set(sx * 1.012, 0.33, sz); auto.add(f);
+      const t = new THREE.Mesh(reifen, gummi); t.position.set(sx, 0.33, sz); t.castShadow = true; auto.add(t); raeder.push(t);
+      const f = new THREE.Mesh(felge, felgeM); f.position.set(sx * 1.012, 0.33, sz); auto.add(f); raeder.push(f);
     }
+    auto.userData.raeder = raeder;   // damit sie sich beim Fahren mitdrehen
     const dkl = mat(0x33373a, { ro: 0.7 });
     for (const sx of [-0.5, 0.5]) { const o = box(0.05, 0.07, 1.8, dkl); o.position.set(sx, 1.52, -0.45); o.castShadow = true; auto.add(o); }
     const rohr = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.8, 10), mat(0x9c9a90, { ro: 0.45, me: 0.3 }));
@@ -2329,24 +2382,7 @@ export class World {
     // Bis die Datei da ist, steht der gebaute Kasten an seiner Stelle. Das ist kein
     // Schoenheitsfehler, sondern die Versicherung: Geht das Laden schief, steht trotzdem
     // ein Auto auf dem Platz.
-    const autoG = new THREE.Group();
-    autoG.position.set(P.x, P.y, P.z + 1.2);
-    autoG.rotation.y = Math.atan2(P.x - PF[0].x, P.z - PF[0].z);
-    g.add(autoG);
-    obst.push({ x: autoG.position.x, z: autoG.position.z, r2: 2.4 * 2.4 });   // die Kamera faehrt nicht durchs Blech
-    const lackC = rv.season === 4 ? 0x8d8577 : 0x53705e;
-    const kasten = this.autoKasten(mat, box, lackC);
-    autoG.add(kasten);
-    this.autoModell().then(src => {
-      if (!autoG.parent) return;   // das Revier ist laengst wieder abgeraeumt
-      autoG.remove(kasten);
-      kasten.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-      const m = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({
-        map: src.map, color: C(lackC).multiplyScalar(1.5), roughness: 0.34, metalness: 0.45 }));
-      m.castShadow = m.receiveShadow = true;
-      autoG.add(m);
-      this.autoZubehoer(autoG, mat, box, lackC);
-    }).catch(() => { /* ohne Datei bleibt der Kasten stehen */ });
+    this.autoSetzen(g, mat, box, C, rv, P.x, P.y, P.z + 1.2, Math.atan2(P.x - PF[0].x, P.z - PF[0].z), obst);
 
     // --- Weidezaun mit Durchgang. Er steht quer im Hang und sagt ohne ein Wort, dass die
     // Wiese jemandem gehoert. Wo der Pfad ihn kreuzt, stehen zwei staerkere Pfosten und
@@ -2387,16 +2423,170 @@ export class World {
     // als Bohlen, und beide liegen ohnehin schon im Speicher.
     if (!this._bohlen) { const t = T.bark.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 1.1); t.needsUpdate = true; this._bohlen = t; }
     const zb = Z_BRUECKE, cb = river.cx(zb), hw = river.halfW, SP = hw * 2 + 8;
-    const yb = river.bankH(cb + hw + 3.5, zb, true) + 1.2;
-    add(box(SP, 0.2, 3.5, mat(0xd8cdbc, { map: this._bohlen, ro: 1 })), cb, yb, zb);     // Fahrbahn
+    const yb = river.bruecke.y;   // dieselbe Hoehe, mit der das Auto rechnet - eine Wahrheit, nicht zwei
+    add(box(SP, 0.2, 4.0, mat(0xd8cdbc, { map: this._bohlen, ro: 1 })), cb, yb, zb);     // Fahrbahn
     for (const s of [-1, 1]) {
-      add(box(SP, 0.42, 0.3, stahl), cb, yb - 0.3, zb + s * 1.5);                        // Laengstraeger
+      add(box(SP, 0.42, 0.3, stahl), cb, yb - 0.3, zb + s * 1.75);                       // Laengstraeger
       add(box(2.6, 3.4, 4.4, beton), cb + s * (hw + 2.2), yb - 1.95, zb);                // Widerlager
-      add(box(SP, 0.09, 0.09, stahl), cb, yb + 1.0, zb + s * 1.72).castShadow = false;   // Handlauf
-      add(box(SP, 0.06, 0.06, stahl), cb, yb + 0.56, zb + s * 1.72).castShadow = false;
-      for (let u = -hw - 3.4; u <= hw + 3.4; u += 2.2) add(box(0.08, 1.0, 0.08, stahl), cb + u, yb + 0.5, zb + s * 1.72);
+      add(box(SP, 0.09, 0.09, stahl), cb, yb + 1.0, zb + s * 1.98).castShadow = false;   // Handlauf
+      add(box(SP, 0.06, 0.06, stahl), cb, yb + 0.56, zb + s * 1.98).castShadow = false;
+      for (let u = -hw - 3.4; u <= hw + 3.4; u += 2.2) add(box(0.08, 1.0, 0.08, stahl), cb + u, yb + 0.5, zb + s * 1.98);
     }
     this.zugangGrp = g; this.env.add(g);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Der Ort. Ein Dorf am Talausgang, in das die Strasse aus jedem Revier fuehrt.
+  //
+  // Er ist kein zwanzigstes Revier - es gibt kein Wasser und keine Fische -, aber er
+  // haelt sich fuer den Rest des Spiels wie eines: makeOrt liefert ein Modell mit
+  // derselben Form wie makeRiver, mit Tiefe null und einem Fluss, der unendlich weit weg
+  // ist. Dadurch muss an keiner anderen Stelle "falls kein Fluss da ist" stehen.
+  buildOrt(cond, pal) {
+    for (const c of [...this.env.children]) { this.env.remove(c); c.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
+    this.fauna = null; this._catch = null; this._cv = 0;
+    if (this.catchNet) this.catchNet.visible = false;
+    if (this.backNet) this.backNet.visible = true;
+    this.clearFish();
+    const ort = makeOrt();
+    this.river = ort;
+    const rv = { id: 'ort', season: 1, pal, bankMax: 3, bankSlope: 0.2, trees: 0.5, quests: [] };
+    this._rv = rv; this._cond = cond;
+    this.setLicht(rv, cond);
+    const tint = cond.light.tint;
+    const C = hex => { const c = new THREE.Color(hex); c.r *= tint[0]; c.g *= tint[1]; c.b *= tint[2]; return c; };
+    const T = this.tex;
+    const mat = (col, o = {}) => new THREE.MeshStandardMaterial({
+      color: o.roh ? new THREE.Color(col) : C(col), roughness: o.ro === undefined ? 0.9 : o.ro,
+      metalness: o.me || 0, map: o.map || null, normalMap: o.nm || null });
+    const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    const add = (m, x, y, z, ry) => { m.position.set(x, y, z); if (ry) m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; this.env.add(m); return m; };
+
+    // --- Boden. Dasselbe Gitter wie im Revier, nur ohne Bett und ohne Wasser: Gras,
+    // wo nichts befestigt ist, Kies auf Strasse und Platz.
+    const N = 150, W = 190;
+    const tg = new THREE.PlaneGeometry(W, W, N, N); tg.rotateX(-Math.PI / 2);
+    const tp = tg.attributes.position, tuv = tg.attributes.uv, cols = new Float32Array(tp.count * 3), wgt = new Float32Array(tp.count * 3);
+    const cGras = new THREE.Color(pal.grass), tmp2 = new THREE.Color();
+    for (let i = 0; i < tp.count; i++) {
+      const x = tp.getX(i), z = tp.getZ(i);
+      tp.setY(i, ort.heightAt(x, z));
+      tuv.setXY(i, x * 0.5, z * 0.5);   // Weltmass, nicht Flaechenmass: sonst zieht die Textur ueber 190 m breit
+      const n = vnoise(x * 0.7, z * 0.7), b = ort.belag(x, z);
+      tmp2.copy(cGras).multiplyScalar(0.72 + n * 0.5).lerp(_c.setRGB(1.0, 0.98, 0.93).multiplyScalar(0.84 + n * 0.3), b);
+      cols[i * 3] = tmp2.r * tint[0]; cols[i * 3 + 1] = tmp2.g * tint[1]; cols[i * 3 + 2] = tmp2.b * tint[2];
+      wgt[i * 3] = 1 - b; wgt[i * 3 + 1] = b; wgt[i * 3 + 2] = 0;
+    }
+    tg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    tg.setAttribute('aW', new THREE.BufferAttribute(wgt, 3));
+    tg.computeVertexNormals();
+    const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: this.tex.grass });
+    tm.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, { uPeb: { value: T.peb }, uGrassN: { value: T.grassN }, uPebN: { value: T.pebN } });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aW; varying vec3 vWgt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWgt=aW;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWgt; uniform sampler2D uPeb,uGrassN,uPebN;')
+        .replace('#include <map_fragment>', `
+          vec2 uvG=vMapUv*0.62, uvP=vMapUv*0.95;
+          vec3 cG=mix(texture2D(map,uvG).rgb, texture2D(map,uvG*0.23).rgb, 0.4);
+          vec3 cP=mix(texture2D(uPeb,uvP).rgb, texture2D(uPeb,uvP*0.27).rgb, 0.3);
+          diffuseColor.rgb*=(cG*vWgt.x+cP*vWgt.y)*1.25;`)
+        .replace('#include <normal_fragment_maps>', `
+          vec3 nmT=(texture2D(uGrassN,uvG).xyz*2.-1.)*vWgt.x+(texture2D(uPebN,uvP).xyz*2.-1.)*vWgt.y*1.4;
+          normal=normalize(normal+mat3(viewMatrix)*vec3(nmT.x,0.,-nmT.y)*0.95);`);
+    };
+    const boden = new THREE.Mesh(tg, tm); boden.receiveShadow = true; this.env.add(boden);
+
+    // --- Hintergrund: dieselben Berge wie im Revier, nur ohne Fluss davor.
+    const bg = new THREE.PlaneGeometry(1000, 1000, 120, 120); bg.rotateX(-Math.PI / 2);
+    const bp = bg.attributes.position, bc = new Float32Array(bp.count * 3);
+    const cFor = new THREE.Color(0x2e4a2c), cFor2 = new THREE.Color(0x466a3a), cAlp = new THREE.Color(0x6f7f52),
+      cSt = new THREE.Color(0x74777c), cSn = new THREE.Color(0xf4f7fb);
+    for (let i = 0; i < bp.count; i++) {
+      const x = bp.getX(i), z = bp.getZ(i), r = Math.hypot(x, z);
+      const m = smooth(95, 300, r);
+      const rid = 1 - Math.abs(2 * fbm(x * 0.0065 + 3, z * 0.0065) - 1);
+      const rel = m * (24 + 200 * rid * rid * (0.45 + 0.75 * vnoise(x * 0.003, z * 0.003 + 4)));
+      bp.setY(i, 18 + rel);
+      const n = vnoise(x * 0.05, z * 0.05);
+      tmp2.copy(cFor).lerp(cFor2, vnoise(x * 0.21, z * 0.21));
+      tmp2.lerp(cAlp, smooth(34, 62, rel + n * 22)); tmp2.lerp(cSt, smooth(58, 92, rel + n * 30));
+      tmp2.lerp(cSn, smooth(104, 128, rel + n * 34));
+      bc[i * 3] = tmp2.r * tint[0]; bc[i * 3 + 1] = tmp2.g * tint[1]; bc[i * 3 + 2] = tmp2.b * tint[2];
+    }
+    bg.setAttribute('color', new THREE.BufferAttribute(bc, 3)); bg.computeVertexNormals();
+    this.env.add(new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
+
+    // --- Die Haeuser. Putz traegt die Felstextur, Holz die Rinde, und jedes bekommt ein
+    // Satteldach aus zwei geneigten Platten. Ein Flachdach waere ein Karton.
+    const putz = mat(0xe4ded0, { map: T.cliff, nm: T.cliffN, ro: 0.95 });
+    const holz = mat(0xd8cdbc, { map: T.bark, nm: T.barkN, ro: 1 });
+    const dach = mat(0x9a6a56, { ro: 0.85 });
+    const glas = mat(0x1f2a2f, { ro: 0.1, me: 0.85, roh: true });
+    const tuerM = mat(0x7a5a3e, { map: T.bark, ro: 0.95 });
+    for (const h of ORT.haeuser) {
+      const gy = ort.heightAt(h.x, h.z);
+      const wand = h.art === 'scheune' ? holz : putz;
+      add(box(h.w, h.h, h.d, wand), h.x, gy + h.h / 2, h.z, h.ry);
+      // Satteldach: zwei Platten, die sich am First treffen
+      const sl = Math.sqrt((h.w / 2) ** 2 + 1.9 ** 2);
+      for (const sgn of [-1, 1]) {
+        const pl = box(sl * 2.04 / 2, 0.22, h.d + 1.1, dach);
+        pl.position.set(h.x + sgn * Math.cos(h.ry) * h.w / 4, gy + h.h + 0.95, h.z - sgn * Math.sin(h.ry) * h.w / 4);
+        pl.rotation.set(0, h.ry, sgn * -Math.atan2(1.9, h.w / 2), 'YXZ');
+        pl.castShadow = pl.receiveShadow = true; this.env.add(pl);
+      }
+      add(box(0.3, 0.3, h.d + 1.1, dach), h.x, gy + h.h + 1.92, h.z, h.ry);   // First
+      // Fenster: eine Reihe je Stockwerk, auf der Platzseite
+      const reihen = h.h > 6 ? 2 : 1, nf = Math.max(2, Math.round(h.w / 3.2));
+      for (let r = 0; r < reihen; r++) for (let k = 0; k < nf; k++) {
+        const ux = (k - (nf - 1) / 2) * (h.w / nf), uy = gy + 1.5 + r * 2.7;
+        const c = Math.cos(h.ry), sn = Math.sin(h.ry);
+        const f = box(1.0, 1.25, 0.14, glas);
+        f.position.set(h.x + ux * c - (h.d / 2 + 0.02) * sn, uy, h.z - ux * sn - (h.d / 2 + 0.02) * c);
+        f.rotation.y = h.ry; this.env.add(f);
+      }
+      if (h.tuer) {
+        const c = Math.cos(h.ry), sn = Math.sin(h.ry);
+        const dz = h.id === 'gasthaus' ? -1 : 0;   // das Gasthaus zeigt mit der Schmalseite zum Platz
+        const t2 = box(dz ? 0.16 : 1.25, 2.25, dz ? 1.25 : 0.16, tuerM);
+        t2.position.set(h.tuer.x, gy + 1.12, h.tuer.z); t2.rotation.y = h.ry;
+        t2.castShadow = t2.receiveShadow = true; this.env.add(t2);
+      }
+    }
+
+    // --- Das Revierbrett: eine Tafel auf zwei Pfosten. Daran haengt, wo man fischen darf.
+    { const b = ORT.brett, gy = ort.heightAt(b.x, b.z);
+      for (const sx of [-0.9, 0.9]) add(box(0.12, 2.2, 0.12, holz), b.x + sx * Math.cos(b.ry), gy + 1.1, b.z - sx * Math.sin(b.ry), b.ry);
+      add(box(2.3, 1.45, 0.1, mat(0x3e5a46, { ro: 0.85 })), b.x, gy + 1.85, b.z, b.ry);
+      add(box(2.5, 0.12, 0.3, dach), b.x, gy + 2.66, b.z, b.ry);   // kleines Vordach, damit es nicht einweicht
+    }
+
+    // --- Baeume am Rand, damit das Dorf nicht im Nichts steht.
+    { const rnd = mulberry32(99), dm = new THREE.Object3D(), lc = new THREE.Color();
+      const list = [];
+      for (let i = 0; i < 260; i++) {
+        const a = rnd() * 6.283, r = 36 + rnd() * 52;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (ort.belag(x, z) > 0.1 || ort.hausD(x, z) < 6) continue;
+        list.push({ x, z, y: ort.heightAt(x, z) - 0.2, s: 1.0 + rnd() * 1.1, ry: rnd() * 6.3, c: new THREE.Color(0.85 + rnd() * 0.3, 1, 0.85 + rnd() * 0.25) });
+      }
+      const barkMat = new THREE.MeshStandardMaterial({ map: T.bark, normalMap: T.barkN, roughness: 1, color: C(0xddd2c4) });
+      const nadel = new THREE.MeshLambertMaterial({ map: T.branch, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
+      for (const [geo, m2] of [[spruceTrunk(), barkMat], [spruceGeo(rnd), nadel]]) {
+        const im = new THREE.InstancedMesh(geo, m2, Math.max(1, list.length));
+        list.forEach((q, k) => { dm.position.set(q.x, q.y, q.z); dm.scale.set(q.s, q.s, q.s); dm.rotation.y = q.ry; dm.updateMatrix(); im.setMatrixAt(k, dm.matrix);
+          if (m2 === nadel) { lc.copy(q.c); lc.r *= tint[0]; lc.g *= tint[1]; lc.b *= tint[2]; im.setColorAt(k, lc); } });
+        im.count = list.length; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        im.castShadow = true; this.env.add(im);
+      }
+      this.obst = list.map(q => ({ x: q.x, z: q.z, r2: (2.4 * q.s + 0.45) ** 2 }));
+    }
+
+    // --- Und das Auto, am Ortseingang abgestellt.
+    this.autoSetzen(this.env, mat, box, C, { season: 1 }, ORT.ein.x, ort.heightAt(ORT.ein.x, ORT.ein.z), ORT.ein.z, ORT.ein.yaw, this.obst);
+    this.grass = null;
+    return ort;
   }
 
   // Kaustiken auf ein beliebiges Material legen: das Sonnenlicht, das die bewegte Oberflaeche
@@ -2942,6 +3132,7 @@ export class World {
   update(dt, t, px, pz, gy, focus) {
     this._autoScale();
     this.timeU.value = t;
+    this._fahrt = (this._fahrt || 0) + ((this._fahrtZiel || 0) - (this._fahrt || 0)) * Math.min(1, dt * 2.4);
     const kk = Math.min(1, dt * 3);
     this.camZ += (pz - this.camZ) * kk; this.camX += (px - this.camX) * kk;
     const cz = this.camZ, cxp = this.camX, por = this.portrait;
@@ -2953,13 +3144,22 @@ export class World {
     // langer Arm landet mitten darin - gemessen war das Bild dann schwarz vor Laub.
     const ufer = this.river ? Math.max(0, Math.abs(cu) - this.river.halfW) : 0;
     const uk = Math.min(1, ufer / 5);
-    const ox = clamp(cu * (por ? 0.13 : 0.42), -1.6, 1.6) * fw, back0 = (por ? 3.7 : 3.9) - uk * 1.1;
+    // Am Steuer braucht die Kamera mehr Arm und mehr Hoehe: Ein Auto ist viereinhalb
+    // Meter lang, und wer faehrt, will die Strecke vor sich sehen und nicht das Dach.
+    // Der Uferbogen faellt dabei weg - er ist fuer jemanden gedacht, der im Gebuesch steht.
+    const fahrt = this._fahrt || 0;
+    const ox = clamp(cu * (por ? 0.13 : 0.42), -1.6, 1.6) * fw * (1 - fahrt);
+    const back0 = ((por ? 3.7 : 3.9) - uk * 1.1) * (1 - fahrt) + 8.4 * fahrt;
     // Drift und Drill: Kamera steigt und schaut steiler aufs Wasser - sonst verdeckt der Angler die Fliege, und die Spiegelung den Fisch darunter
     this._lift = (this._lift || 0) + ((this.lift || 0) - (this._lift || 0)) * Math.min(1, dt * 2.2);
-    const lift = this._lift, cy = (por ? 2.75 : 2.25) - pit * 1.3 + lift * (por ? 2.3 : 1.9) + uk * 1.9;
+    const lift = this._lift, cy = ((por ? 2.75 : 2.25) - pit * 1.3 + lift * (por ? 2.3 : 1.9) + uk * 1.9) * (1 - fahrt) + (3.6 - pit * 1.3) * fahrt;
     // Steht hinter dem Angler ein Baum oder Busch, rueckt die Kamera naeher heran statt ins Laub zu geraten
     let want = back0, drin = 0;
-    if (this.obst && this.obst.length) {
+    // Am Steuer gilt die Ausweichregel nicht. Sie fragt, ob der Angler in einem Busch
+    // steht - und der Wagen selbst steht als Kreis in derselben Liste, damit die Kamera
+    // sonst nicht durchs Blech faehrt. Wer drinsitzt, sitzt also in einem "Busch", und
+    // das Bild sprang auf die Sicht des Anglers um, der dabei gar nicht zu sehen ist.
+    if (this.obst && this.obst.length && fahrt < 0.5) {
       // Sichtlinie Angler -> Kamera: bis zum ersten Baum, der sie schneidet
       for (const o of this.obst) {
         const mx = cxp - o.x, mz = cz - o.z, c = mx * mx + mz * mz - o.r2;
@@ -2982,7 +3182,8 @@ export class World {
     this._look = this._look || new THREE.Vector3(px - 2, 0.3, -4);
     const lo = (-clamp(cu * (por ? 0.42 : 0.68), -2.4, 2.4) + (focus ? (focus.x - cxp) * 0.12 : 0)) * fw;
     const turned = yaw !== this._yawPrev || pit !== this._pitPrev; this._yawPrev = yaw; this._pitPrev = pit;
-    _d.set(cxp + lo * yc - 4.6 * ys, 0.45 + pit * 7 - lift * 0.45, cz - lo * ys - 4.6 * yc);
+    const vor = 4.6 + 7.0 * fahrt;   // beim Fahren schaut die Kamera weiter voraus
+    _d.set(cxp + lo * yc - vor * ys, 0.45 + pit * 7 - lift * 0.45, cz - lo * ys - vor * yc);
     if (focus && lift > 0.01) { const b = lift * 0.75; _d.x += (focus.x - _d.x) * b; _d.z += (focus.z - _d.z) * b; }   // Blickpunkt wandert zur Fliege bzw. zum Fisch
     this._look.lerp(_d, turned ? Math.min(1, dt * 14) : kk);
     // Im Laub weich auf die Sicht des Anglers umblenden und ebenso weich zurueck - ein

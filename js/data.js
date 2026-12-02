@@ -115,6 +115,23 @@ export const MAX_LEVEL = 30;
 // Staffel 1 endet etwa mit Stufe 10 (per Durchspiel-Bot gemessen), danach kostet jede Stufe gleich viel; Aufgaben bringen in spaeteren Staffeln mehr
 export const xpNeed = lvl => Math.min(160 + 60 * lvl, 640);
 
+// ---------- Geld ----------
+// Zwei Quellen, eine Senke, und die Zahlen haengen aneinander:
+//
+// Eine Angelkarte wird erst faellig, wenn alle Aufgaben der vorigen Strecke erfuellt
+// sind - und dieselben Aufgaben haben sie gerade bezahlt. Ein Revier bringt drei
+// Aufgaben, also 75 / 150 / 225 / 300 je Staffel; die Karte kostet rund zwei Drittel
+// davon. Es bleibt also etwas uebrig, aber nicht viel - und wer eine Strecke durch hat,
+// kann die naechste immer loesen. Nachgewiesen wird das nicht im Kopf, sondern vom
+// Durchspiel-Bot: Er bezahlt jede Karte und meldet einen Fehler, wenn die Kasse nicht
+// reicht. Ueber zwanzig Laeufe ist das nie vorgekommen.
+//
+// Die Bilder sind das Taschengeld obendrauf und kein Teil dieser Rechnung.
+export const AUFGABE_LOHN = 25;                                  // je erfuellter Aufgabe, mal Staffel
+export const KARTE_PREIS = { 1: 55, 2: 110, 3: 170, 4: 230 };    // je Staffel des neuen Reviers
+export const FOTO_LOHN = 1;                                      // je Punkt, den ein Bild besser ist als das zuletzt verkaufte
+export const geld = n => Math.round(n) + ' €';
+
 export const CLARITY = ['glasklar', 'leicht angetrübt', 'trüb'];
 export const LIGHTS = [
   { id: 'morgen', name: 'Morgennebel', act: 1.2, tint: [1.0, 0.92, 0.88], sun: 0.9 },

@@ -46,6 +46,10 @@ export class Sfx {
     // Tropfen auf dem Wasser, hell und ueberall; darunter, erst beim Guss, das dumpfe
     // Trommeln auf Blatt, Stein und Hut. Ein Niesel ist nur die obere Stimme, ein
     // Wolkenbruch beide - daran hoert man die Staerke, ohne sie abzulesen.
+    // Der Motor: ein tiefes, brummiges Rauschen, dessen Filter mit der Drehzahl aufmacht.
+    // Mehr braucht ein Dieselkombi aus zwanzig Metern nicht - erkennbar ist er am Grollen,
+    // nicht an den Zylindern.
+    this.vMotor = this._voice({ brown: true, type: 'lowpass', freq: 240, lf: 0.04, la: 70, pan: false });
     this.vRegen = this._voice({ brown: false, type: 'lowpass', freq: 2400, lf: 0.09, la: 320, pan: false });
     this.vGuss = this._voice({ brown: true, type: 'lowpass', freq: 820, lf: 0.062, la: 150, pan: false });
     this.drg = this._clicks();
@@ -105,6 +109,8 @@ export class Sfx {
   setWind(v, boe) { this._wind = { v: v || 0, boe: boe || 0 }; }
   // Wie stark es gerade faellt, 0 bis 1. Kommt aus tickRegen, achtmal je Sekunde.
   setRegen(r) { this._regen = r || 0; }
+  // 0 = aus, 0,1 = Standgas, 1 = Vollgas.
+  setMotor(k) { this._motor = k || 0; }
   setOn(v) { this.on = v; if (this.master) this.master.gain.value = v ? this.vol : 0; }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = this.on ? v : 0; }
   // nur zum Abstimmen: in der Konsole __nm.sfx.setAmb(0.3) probiert den Flusspegel ohne Neuladen
@@ -183,6 +189,10 @@ export class Sfx {
     // Regen. Beide Stimmen folgen langsam nach - ein Zug, der aufzieht, soll nicht
     // umspringen, sondern anschwellen. Die Filterfrequenz steigt mit: Starker Regen
     // zischt heller, weil die Tropfen schwerer aufschlagen.
+    const Mo = this._motor || 0;
+    this.vMotor.g.gain.setTargetAtTime(Mo < 0.02 ? 0 : 0.05 + Mo * 0.17, t, 0.25);
+    this.vMotor.f.frequency.setTargetAtTime(170 + Mo * 520, t, 0.2);
+
     const R = this._regen || 0;
     this.vRegen.g.gain.setTargetAtTime(R < 0.02 ? 0 : 0.025 + R * 0.19, t, 1.1);
     this.vRegen.f.frequency.setTargetAtTime(1800 + R * 1900, t, 1.1);

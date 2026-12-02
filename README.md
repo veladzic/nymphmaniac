@@ -766,6 +766,77 @@ Der erste Wagen war aus zehn Kästen gebaut und sah aus wie zehn Kästen. Jetzt 
 
 Dafür sind **`GLTFLoader.js` und `BufferGeometryUtils.js` aus three.js r160 (MIT)** dazugekommen, zusammen 140 kB in `js/vendor/`, mit demselben Handgriff eingepasst wie der schon vorhandene `FBXLoader` – der `three`-Import zeigt auf die mitgelieferte Datei. Geladen werden sie erst, wenn ein Revier aufgebaut wird (`import()`), nicht beim Start.
 
+### Das Auto fährt
+
+Es stand zwei Commits lang auf dem Kies herum. Jetzt kann man einsteigen: Wer näher als 3,8 m herankommt, bekommt den Knopf **Einsteigen**, und von da an führt der Stick nicht mehr die Beine, sondern Gas und Lenkung. Hoch und runter ist Gas und Bremse, seitlich wird gelenkt – und gelenkt wird nur, solange sich etwas dreht. **Ein stehendes Auto lenkt nicht.**
+
+Kein Fahrzeugmodell mit Federung und Reifenschlupf: Beschleunigung, Rollwiderstand, Lenkung mit Griff, der mit der Geschwindigkeit kommt. Bremsen geht schneller als beschleunigen (9,5 gegen 6,2 m/s²), rückwärts bleibt langsam (4,2 gegen 12,5 m/s). Das reicht für einen Kombi auf einem Feldweg, und mehr soll es nicht sein. Die Neigung kommt aus dem Gelände: zwei Meter vor und hinter der Achse abgetastet, dazu quer – so legt sich der Wagen in die Böschung, statt wie ein Brett darauf zu liegen. Die Räder drehen sich mit der gefahrenen Strecke; ohne das rutscht er über den Kies, als hätte er Kufen.
+
+#### Die Straße
+
+Sie beginnt am Kiesplatz, läuft am Ufer hinunter, geht bei `z = 30` **über die Brücke** auf die andere Seite und verlässt das Revier bei `Z_RAND = 62`. Gemessen über alle 19 Reviere: 53 bis 66 m lang, nirgends steiler als 9 %, und an keiner Stelle unterbrochen.
+
+Sie liegt wie der Pfad im Gelände selbst – **außer über dem Fluss.** Dort würde aus der Fahrbahn ein Damm quer durchs Wasser, denn das Bodengitter deckt auch das Flussbett ab. Die Brücke ist stattdessen ein eigenes Netz, und das Auto erfährt seine Höhe aus `strasseY`: über dem Wasser **ist** es das Deck, an Land der Boden. Brücke und Straße rechnen dabei mit derselben Zahl (`river.bruecke.y`) – vorher stand die Höhe zweimal da, einmal im Flussmodell und einmal beim Zeichnen.
+
+Die Brücke wird **quer überfahren, nicht schräg.** Der erste Entwurf ließ die Straße diagonal hinüberlaufen; das Deck ist vier Meter breit, die Fahrbahn zwei, und der Wagen wäre nach drei Metern danebengefahren. Jetzt liegen die drei mittleren Knoten alle auf der z-Linie der Brücke.
+
+**Gefahren wird nur auf der Straße und auf dem Platz.** Nicht aus Strenge: Querfeldein stehen Bäume, die Kamera landet im Laub, und nach zwanzig Metern steht man im Fluss – beim ersten Versuch genau so geschehen. Dafür darf man auf der Straße auch **zu Fuß** gehen. Wer unten aussteigt, muss zurückkommen können.
+
+#### Was dabei kaputtging
+
+**Die Kamera saß im Auto.** Sie hängt sonst 3,9 m hinter dem Angler und weicht Bäumen aus; steht er *in* einem Hindernis, blendet sie auf seine eigene Sicht um. Der Wagen steht aber selbst als Kreis in dieser Liste, damit sie nicht durchs Blech fährt – wer einsteigt, sitzt also per Definition in einem „Busch". Das Bild zeigte das eigene Dach. Am Steuer gilt die Ausweichregel jetzt nicht, der Arm wächst auf 8,4 m und die Kamera steigt auf 3,6 m.
+
+**Und sie schaute in die falsche Richtung.** Der Kameraarm hängt an `S.yaw`, der Blickrichtung des Anglers – die zeigte beim Einsteigen irgendwohin, und man sah dem Auto beim Wegfahren zu. Jetzt folgt `S.yaw` der Fahrtrichtung weich nach.
+
+**Der Motor** ist ein tiefes Rauschen, dessen Filter mit der Drehzahl aufmacht (170 bis 690 Hz). Mehr braucht ein Dieselkombi aus zwanzig Metern nicht – erkennbar ist er am Grollen, nicht an den Zylindern.
+
+Am Talausgang fährt man weiter – in den Ort.
+
+### Der Ort, und die Angelkarte
+
+Am Ende jeder Talstraße liegt dasselbe Dorf: ein Kiesplatz, vier Häuser, ein Revierbrett, und der **Outfitter**. Dort löst man die Angelkarte für die nächste Strecke.
+
+**Das ist der Grund, warum es den Ort gibt.** Vorher sprang das nächste Revier auf, sobald der letzte gefehlte Fisch im Kescher lag – mitten im Fangdialog, als Nebensatz zwischen Erfahrungspunkten. Jetzt ist die Strecke **durch**, und die Karte dafür holt man sich: Auto, Straße, Brücke, Dorf, Laden. Das ist ein Weg, und ein Weg ist eine Belohnung.
+
+Technisch sind das zwei Zahlen statt einer:
+
+| | |
+|---|---|
+| `save.frei` | was **verdient** ist – steigt am Wasser, sobald alle Aufgaben einer Strecke erfüllt sind |
+| `save.unlocked` | was **befischbar** ist – steigt nur beim Outfitter |
+
+Alles übrige im Spiel fragt weiter `save.unlocked`, also ändert sich an keiner anderen Stelle etwas. Alte Spielstände bekommen `frei = unlocked`: Wer eine Strecke schon offen hatte, soll sie nicht zurückbekommen.
+
+#### Ein Dorf, das sich für ein Revier hält
+
+Der Ort ist kein zwanzigstes Revier – es gibt kein Wasser, keine Fische, keinen Besatz. Aber hätte er gar nichts mit einem Revier gemein, müsste an hundert Stellen im Spiel „falls kein Fluss da ist" stehen: Wattiefe, Bodenhöhe, Scheuchradius, Klang, Kamera – alle fragen `river`.
+
+`makeOrt()` liefert deshalb ein Modell **mit derselben Form wie `makeRiver`**: `heightAt`, `depthAt`, `off`, `cx`, `halfW`, `lies`, `rocks`. Das Wasser ist null tief, der Fluss unendlich weit weg, die Standplatzliste leer. Damit stimmt alles übrige von selbst, und der Ort braucht genau drei Sonderfälle: wo man gehen darf, wo man fahren darf, und was der Knopf tut.
+
+**Was dort steht:** Angelladen, Gasthaus, Wohnhaus, Scheune. Jedes aus Quadern mit einem **Satteldach aus zwei geneigten Platten** – ein Flachdach wäre ein Karton. Putz trägt die Felstextur, Holz die Rinde, dazu Fenster je Stockwerk auf der Platzseite. Am Platz steht das **Revierbrett** mit kleinem Vordach, und ringsum 260 Fichten, damit das Dorf nicht im Nichts steht.
+
+**Wo man was tut:** Steht man vor einer Tür oder dem Brett, erscheint ein Knopf, der weiß, wovor man steht – Angelkarte oder Laden beim Outfitter, Tagebuch beim Gasthaus, Revierliste am Brett. Die Straße nach Süden führt wieder hinaus: Wer dort hinausfährt, sucht sich ein Revier aus.
+
+#### Was die Karte kostet
+
+Die Angelkarte wird bezahlt. Dazu gibt es Geld, und das hat genau **zwei Quellen und eine Senke**:
+
+| | |
+|---|---|
+| **Opas Erbe** | 25 € × Staffel je erfüllter Aufgabe. Es lag nicht auf einem Konto, es lag im Tagebuch – wer seine Einträge abarbeitet, bekommt etwas heraus. |
+| **Bilder** | 1 € je Punkt, den ein Foto besser ist als das, wofür schon Geld geflossen ist. Verkauft wird beim Outfitter. |
+| **Die Karte** | 55 / 110 / 170 / 230 €, je nach Staffel der neuen Strecke. |
+
+**Die Zahlen hängen aneinander, und zwar absichtlich.** Eine Karte wird erst fällig, wenn alle Aufgaben der vorigen Strecke erfüllt sind – und dieselben Aufgaben haben sie gerade bezahlt. Ein Revier bringt drei Aufgaben, also 75 / 150 / 225 / 300 €; die Karte kostet rund zwei Drittel davon. Es bleibt etwas übrig, aber nicht viel.
+
+**Dass daraus keine Sackgasse werden kann, wird nicht im Kopf nachgerechnet, sondern vom Bot bewiesen:** Er bezahlt jede Karte und meldet einen Fehler, wenn die Kasse nicht reicht. Über 20 Läufe × 18 Karten ist das nie vorgekommen; der niedrigste Kassenstand nach einem Kauf war **20 €** (gleich die erste Karte: 75 verdient, 55 bezahlt), der mittlere 205 €.
+
+Die Bilder sind das Taschengeld obendrauf und absichtlich **kein** Teil dieser Rechnung – sonst müsste man fotografieren, um weiterzukommen. Sie geben der Kamera dafür zum ersten Mal einen Zweck über das Album hinaus. Bezahlt wird dabei nach derselben Regel wie bei den Punkten: nur, was ein Bild besser ist als das zuletzt verkaufte. Sonst verkauft man hundertmal dasselbe Reh.
+
+**Alte Spielstände** rechnen ihre Kasse nach: für jede schon erledigte Aufgabe der Lohn, abzüglich der Karten, die sie dafür ohnehin schon haben.
+
+Nachgemessen mit dem Durchspiel-Bot (20 Läufe), der die Fahrt zum Outfitter an der richtigen Stelle mitspielt und die Karte bezahlt: 0 Fehler, 20 von 20 spielen alles durch, **18 Angelkarten je Lauf** – genau eine je Streckenwechsel –, 59 Aufgaben, 21 Seiten, keine fehlende.
+
 ### Wann man den Weg geht
 
 Nicht immer. Am Auto kommt an, wer ein Revier **neu betritt** – aus der Revierliste oder zu Spielbeginn. Wer die Strecke von vorn beginnt (`Zurück am Einstieg`) oder den Spielstand lädt, steht sofort am Wasser: Er war schon da, er geht den Weg nicht noch einmal. Für den ersten Besuch steht statt des Wurftipps ein anderer Satz da – ein Wurfhinweis nützt nichts, wenn man zwanzig Meter vom Wasser weg steht.
