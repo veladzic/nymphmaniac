@@ -18,24 +18,51 @@ export const ORT = {
   platz: { x0: 3.5, x1: 31, z0: -15, z1: 15 },
   ein: { x: 0, z: 46, yaw: Math.PI },   // hier kommt man an, Blick nach Sueden
   aus: -46,                             // wer so weit kommt, faehrt weiter
-  // Der Laden ist das einzige Haus, in das man hineingeht. Er besteht darum nicht aus
-  // einem Block, sondern aus vier Waenden mit einer Tuer - und innen steht ein Tresen,
-  // hinter dem der Outfitter steht.
-  laden: { x: 12, z: -10, w: 11, d: 9, h: 3.5, ry: 0, wand: 0.34, tuerB: 2.0, name: 'Angelladen' },
-  // art: 'gasthaus' | 'haus' | 'scheune' - entscheidet ueber Farbe, Hoehe und Dach
+
+  // Haeuser, in die man hineingeht. Sie sind nicht ein Block mit aufgemalter Tuer,
+  // sondern vier Waende mit einer Oeffnung, einem Boden und einer Decke.
+  //
+  // Die Tuer sitzt bei jedem in der oertlichen +z-Wand. Das ist keine Einschraenkung,
+  // sondern der Grund, warum es nur einen Bauplan gibt: Wohin die Tuer in der Welt
+  // zeigt, entscheidet allein ry. Beim Gasthaus dreht ry den Bau um eine Vierteldrehung,
+  // und schon schaut die Tuer nach Westen, zum Platz hin. Mit einer Angabe "Tuerseite"
+  // und einer Fallunterscheidung in jeder Formel waeren es zwei Bauplaene gewesen, die
+  // sich nur zufaellig aehnlich sehen.
+  //
+  // h ist die lichte Hoehe im Raum, hoch die Hoehe der Aussenwand: Das Gasthaus hat zwei
+  // Stockwerke, betreten kann man nur das untere.
+  innen: [
+    { id: 'laden', name: 'Angelladen', x: 12, z: -10, w: 11, d: 9, h: 3.5, ry: 0,
+      wand: 0.34, tuerB: 2.0, reihen: 1, tresenU: 1.9 },
+    { id: 'gasthaus', name: 'Gasthaus zur Smaragda', x: 25, z: 5, w: 10, d: 11, h: 3.6, hoch: 6.6,
+      ry: -Math.PI / 2, wand: 0.34, tuerB: 2.0, reihen: 2, tresenU: 2.4,
+      // Die Einrichtung steht in oertlichen Koordinaten, und sie steht hier, weil der
+      // Bau und die Kollision dieselbe Liste lesen muessen. Zwei Listen waeren zwei
+      // Wahrheiten, die eine Weile uebereinstimmen und dann nicht mehr - und dann geht
+      // man durch den Tisch, den man sieht.
+      moebel: [
+        { ux: 2.7, uz: 2.9, bw: 1.7, bd: 2.2, art: 'tisch' },
+        { ux: -2.7, uz: 2.9, bw: 1.7, bd: 2.2, art: 'tisch' },
+        { ux: 2.7, uz: 0.3, bw: 1.7, bd: 2.2, art: 'tisch' },
+        { ux: -2.7, uz: 0.3, bw: 1.7, bd: 2.2, art: 'tisch' },
+        { ux: -4.21, uz: -0.5, bw: 0.9, bd: 2.0, art: 'kamin' },
+      ] },
+  ],
+
+  // Haeuser ohne Innen: Kulisse, begehbar nur aussen herum.
+  // art: 'haus' | 'scheune' - entscheidet ueber Farbe, Hoehe und Dach
   haeuser: [
-    { id: 'gasthaus', art: 'gasthaus', name: 'Gasthaus zur Smaragda', x: 25, z: 4, w: 11, d: 9.5, h: 7.0, ry: -0.08, tuer: { x: 20.1, z: 4 } },
     { id: 'haus1', art: 'haus', name: 'Haus', x: 12, z: 11.5, w: 8, d: 7, h: 5.2, ry: 0.06 },
-    { id: 'haus2', art: 'haus', name: 'Haus', x: 26, z: -16, w: 7.5, d: 6.5, h: 4.8, ry: -0.35 },
-    { id: 'scheune', art: 'scheune', name: 'Scheune', x: 30, z: -5, w: 10, d: 8, h: 5.8, ry: 0.42 },
+    { id: 'haus2', art: 'haus', name: 'Haus', x: 27, z: -18, w: 7.5, d: 6.5, h: 4.8, ry: -0.35 },
+    { id: 'scheune', art: 'scheune', name: 'Scheune', x: 31, z: -6, w: 10, d: 8, h: 5.8, ry: 0.42 },
   ],
   // Das Revierbrett am Platz: hier steht, wo man fischen darf.
   brett: { x: 4.6, z: -1.5, ry: 0.25 },
 };
 
-// Der Laden steht auf einem Sockel - drinnen liegen die Dielen einen halben Meter
-// ueber der Wiese. Diese zwei Zahlen gelten fuer das Gelaende und fuer die Stufen
-// davor, damit der Spieler wirklich auf dem Holz steht und nicht darin.
+// Die begehbaren Haeuser stehen auf einem Sockel - drinnen liegen die Dielen einen
+// halben Meter ueber der Wiese. Diese zwei Zahlen gelten fuer das Gelaende und fuer die
+// Stufen davor, damit der Spieler wirklich auf dem Holz steht und nicht darin.
 export const LADEN_BODEN = 0.50;    // Oberkante der Dielen ueber dem Gelaende
 export const LADEN_TREPPE = 0.75;   // Tiefe der Stufen vor der Tuer
 
@@ -61,12 +88,12 @@ export function makeOrt() {
     return Math.max(s, pl);
   }
 
-  // Steht hier ein Haus? Gibt den Abstand zur Wand zurueck, negativ innerhalb. Der Laden
-  // zaehlt hier nicht mit - der ist hohl und hat seine eigene Regel.
+  // Steht hier ein Haus? Gibt den Abstand zur Wand zurueck, negativ innerhalb. Die
+  // begehbaren Haeuser zaehlen hier nicht mit - die sind hohl und haben ihre eigene Regel.
   function hausD(x, z) {
     let bd = 1e9;
     for (const h of ORT.haeuser) {
-      const c = Math.cos(-h.ry), s = Math.sin(-h.ry);
+      const c = Math.cos(h.ry), s = Math.sin(h.ry);
       const dx = x - h.x, dz = z - h.z;
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
       const d = Math.max(Math.abs(lx) - h.w / 2, Math.abs(lz) - h.d / 2);
@@ -75,30 +102,45 @@ export function makeOrt() {
     return bd;
   }
 
-  // Der Laden in seinen eigenen Koordinaten: x quer, z laengs, Tuer in der Nordwand.
-  function ladenLokal(x, z) {
-    const L = ORT.laden, c = Math.cos(-L.ry), si = Math.sin(-L.ry), dx = x - L.x, dz = z - L.z;
+  // Ein begehbares Haus in seinen eigenen Koordinaten: x quer, z laengs, Tuer bei +z.
+  // Dies muss genau die Umkehrung davon sein, wie world.js zeichnet: Dort setzt ein
+  // Quader rotation.y = ry, also x = ux*cos + uz*sin, z = -ux*sin + uz*cos. Die Umkehrung
+  // dreht mit demselben Winkel zurueck, nicht mit dem negativen - das stand hier falsch.
+  // Beim Laden fiel es nicht auf, weil er ry = 0 hat und beide Formeln dasselbe liefern;
+  // beim Gasthaus, das um eine Vierteldrehung steht, lag danach der Tresen quer durch den
+  // Raum an einer Stelle, wo gar keiner ist, und man blieb mitten im Gastraum haengen.
+  function lokal(L, x, z) {
+    const c = Math.cos(L.ry), si = Math.sin(L.ry), dx = x - L.x, dz = z - L.z;
     return { lx: dx * c - dz * si, lz: dx * si + dz * c };
   }
-  const imLaden = (x, z) => {
-    const L = ORT.laden, { lx, lz } = ladenLokal(x, z);
-    return Math.abs(lx) < L.w / 2 - L.wand && Math.abs(lz) < L.d / 2 - L.wand;
-  };
-  // Durch eine Wand geht man nicht, durch die Tuer schon.
-  function ladenFrei(x, z) {
-    const L = ORT.laden, { lx, lz } = ladenLokal(x, z);
-    const hw = L.w / 2, hd = L.d / 2, t = L.wand;
-    if (Math.max(Math.abs(lx) - hw, Math.abs(lz) - hd) > 0.02) return true;      // draussen
-    if (Math.max(Math.abs(lx) - (hw - t), Math.abs(lz) - (hd - t)) < -0.02) {    // drinnen
-      // der Tresen steht quer im Raum und ist keine Durchgangsflaeche
-      return !(lz > -hd + 1.5 && lz < -hd + 2.3 && Math.abs(lx) < hw - t - 0.4);
+  // In welchem Haus steht man? Gibt das Haus zurueck, sonst null.
+  function imInnen(x, z) {
+    for (const L of ORT.innen) {
+      const { lx, lz } = lokal(L, x, z);
+      if (Math.abs(lx) < L.w / 2 - L.wand && Math.abs(lz) < L.d / 2 - L.wand) return L;
     }
-    return lz > hd - t - 0.02 && Math.abs(lx) < L.tuerB / 2;                     // die Tuer
+    return null;
   }
-  // Wo der Outfitter steht und wo man vor ihm steht
-  const tresen = () => {
-    const L = ORT.laden, c = Math.cos(L.ry), si = Math.sin(L.ry), lz = -L.d / 2 + 1.9;
-    return { x: L.x + (0) * c + lz * si, z: L.z - (0) * si + lz * c, y: 0 };
+  // Durch eine Wand geht man nicht, durch die Tuer schon - und ueber den Tresen auch nicht.
+  function innenFrei(x, z) {
+    for (const L of ORT.innen) {
+      const { lx, lz } = lokal(L, x, z);
+      const hw = L.w / 2, hd = L.d / 2, t = L.wand;
+      if (Math.max(Math.abs(lx) - hw, Math.abs(lz) - hd) > 0.02) continue;          // an diesem Haus vorbei
+      if (Math.max(Math.abs(lx) - (hw - t), Math.abs(lz) - (hd - t)) < -0.02) {     // drinnen
+        if (lz > -hd + L.tresenU - 0.4 && lz < -hd + L.tresenU + 0.4 && Math.abs(lx) < hw - t - 0.4) return false;
+        for (const m of L.moebel || [])
+          if (Math.abs(lx - m.ux) < m.bw / 2 + 0.28 && Math.abs(lz - m.uz) < m.bd / 2 + 0.28) return false;
+        return true;
+      }
+      return lz > hd - t - 0.02 && Math.abs(lx) < L.tuerB / 2;                      // die Tuer
+    }
+    return true;
+  }
+  // Wo der Wirt steht und wo man vor ihm steht
+  const tresenVon = L => {
+    const c = Math.cos(L.ry), si = Math.sin(L.ry), lz = -L.d / 2 + L.tresenU;
+    return { x: L.x + lz * si, z: L.z + lz * c, y: 0 };
   };
 
   // Das Tal ist eben, und am Rand steigt es an. Mehr braucht ein Dorfboden nicht -
@@ -110,16 +152,15 @@ export function makeOrt() {
     return rand + wiese * (1 - belag(x, z)) * (1 - smooth(40, 60, r));
   }
 
-  // Wie weit man hier schon auf dem Ladenboden steht: 1 drinnen, 0 auf der Wiese.
+  // Wie weit man hier schon auf einem Dielenboden steht: 1 drinnen, 0 auf der Wiese.
   //
-  // Der Laden hat als einziges Haus ein Innen, und sein Dielenboden liegt auf dem
-  // Sockel - ein halber Meter. Das Gelaende wusste davon nichts und gab drinnen die
-  // Wiesenhoehe zurueck: Man stand bis zu den Knien im Holz und sah dem Haendler
-  // von unten zu. Gehoben wird nur drinnen und vor der Tuer; seitlich und hinten
-  // ist der Sockel Mauerwerk, und ein Erdwall rings um den Laden waere falscher
-  // als das Loch, das er stopfen soll.
-  function ladenStufe(x, z) {
-    const L = ORT.laden, { lx, lz } = ladenLokal(x, z);
+  // Die begehbaren Haeuser stehen auf einem Sockel, ihr Boden liegt einen halben Meter
+  // hoeher. Das Gelaende wusste davon nichts und gab drinnen die Wiesenhoehe zurueck:
+  // Man stand bis zu den Knien im Holz und sah dem Haendler von unten zu. Gehoben wird
+  // nur drinnen und vor der Tuer; seitlich und hinten ist der Sockel Mauerwerk, und ein
+  // Erdwall rings um das Haus waere falscher als das Loch, das er stopfen soll.
+  function stufe(L, x, z) {
+    const { lx, lz } = lokal(L, x, z);
     const hw = L.w / 2, hd = L.d / 2;
     if (Math.abs(lx) <= hw && Math.abs(lz) <= hd) return 1;
     if (lz <= hd) return 0;
@@ -127,19 +168,23 @@ export function makeOrt() {
                     1 - smooth(L.tuerB / 2, L.tuerB / 2 + 0.5, Math.abs(lx)));
   }
 
-  // Der Laden liegt auf dem Platz, also ist der Grund unter ihm eben - eine Zahl
-  // reicht, und drinnen ist der Boden darum wirklich waagrecht.
-  const LADEN_GY = grund(ORT.laden.x, ORT.laden.z);
+  // Die Haeuser stehen auf dem Platz, also ist der Grund unter ihnen eben - eine Zahl je
+  // Haus reicht, und drinnen ist der Boden darum wirklich waagrecht.
+  const GY = new Map(ORT.innen.map(L => [L.id, grund(L.x, L.z)]));
 
   // Wichtig: heightAt bleibt das Gelaende. Aus ihm wird die Bodenplatte gebaut, aus ihm
-  // kommt die Hoehe des Ladens selbst - haette es den Dielenboden eingerechnet, stuende
-  // der Laden einen halben Meter zu hoch und seine Bodenplatte laege genau in den
-  // Dielen, Flaeche auf Flaeche. Der Zuschlag gehoert allein unter die Fuesse, und dort
-  // holt ihn main.js mit bodenPlus.
+  // kommt die Hoehe der Haeuser selbst - haette es den Dielenboden eingerechnet, stuende
+  // jedes begehbare Haus einen halben Meter zu hoch und seine Bodenplatte laege genau in
+  // den Dielen, Flaeche auf Flaeche. Der Zuschlag gehoert allein unter die Fuesse, und
+  // dort holt ihn main.js mit bodenPlus.
   const heightAt = grund;
   const bodenPlus = (x, z) => {
-    const k = ladenStufe(x, z);
-    return k > 0 ? (LADEN_GY + LADEN_BODEN - grund(x, z)) * k : 0;
+    let best = 0;
+    for (const L of ORT.innen) {
+      const k = stufe(L, x, z);
+      if (k > 0) best = Math.max(best, (GY.get(L.id) + LADEN_BODEN - grund(x, z)) * k);
+    }
+    return best;
   };
 
   const strasseY = (x, z) => (strNah(x, z) <= ORT.R || belag(x, z) > 0.4 ? heightAt(x, z) : null);
@@ -149,9 +194,10 @@ export function makeOrt() {
     halfW: 0.01, rocks: [], pools: [], lies: [], falls: [], sideFalls: [],
     cx: () => 0, dcx: () => 0, off: () => 999,
     depthAt: () => 0, speedAt: () => 0, lift: () => 0,
-    heightAt, bankH: (x, z) => heightAt(x, z),
+    heightAt, bankH: (x, z) => heightAt(x, z), bodenPlus,
     strasse: (x, z) => { const d = strNah(x, z); return d > ORT.R ? null : { k: 1 - smooth(ORT.W, ORT.R, d), y: heightAt(x, z), d, bruecke: false }; },
-    strasseY, belag, hausD, strNah, ladenFrei, imLaden, ladenLokal, tresen, ladenStufe, bodenPlus,
+    strasseY, belag, hausD, strNah, innenFrei, imInnen, lokal, tresenVon, stufe,
+    hausGrund: id => GY.get(id),
     zugang: () => null, zugangD: () => 999,
     PARK: { x: ORT.ein.x, y: 0, z: ORT.ein.z, ru: 4, rz: 4 },
     PFAD: [{ x: 0, z: 0, y: 0 }, { x: 0, z: -1, y: 0 }],

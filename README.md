@@ -832,6 +832,80 @@ Der Angelladen ist das einzige Haus mit einem Innen. Er besteht darum nicht aus 
 
 **Wo man was tut:** Am Tresen erscheint der Knopf für den Outfitter, am Gasthaus einer fürs Tagebuch, am Brett einer für die Revierliste. Die Straße nach Süden führt wieder hinaus – und dort fragt ein Zettel, wohin: jede Strecke, für die man eine Karte hat.
 
+### Das Tal, Stufe fuer Stufe
+
+Die Richtung war: weniger Menue, mehr Weg. Man soll nicht aus einer Liste ein Revier waehlen, sondern hinfahren. Das ist in Stufen gebaut, und hier steht, wo sie stehen — damit die Liste nicht nur im Gespraech existiert.
+
+| | | |
+|---|---|---|
+| **1** | Der Weg zum Wasser | **steht** — Parkplatz an der Strasse, Pfad ans Ufer, Zaun mit Durchlass, Bruecke |
+| **2** | Das Auto faehrt | **steht** — Lenkung, Beschleunigung, Gelaendeneigung, Ein- und Aussteigen |
+| **4** | Der Ort am Talausgang | **steht** — Strasse, Platz, Haeuser, zwei davon begehbar, Angelkarte und Geraet kosten Geld |
+| **3** | Das Tal ist bewohnt | **offen** — ausser einem selbst bewegt sich draussen niemand: keine anderen Angler an der Strecke, kein zweites Fahrzeug auf der Strasse, niemand auf der Wiese. Das Dorf hat zwei Figuren, das Tal keine. |
+| **5** | Die Zeit laeuft ueber den Tag hinaus | **offen** — bisher endet alles mit dem Abend. Im Gasthaus uebernachten, am naechsten Morgen anderes Wetter, Bedingungen, die sich ueber Tage drehen statt ueber Stunden. Der Gastraum steht jetzt dafuer bereit; das Bett fehlt. |
+
+Kleiner, aber offen: Die drei uebrigen Haeuser am Platz sind Kulisse. Das obere Stockwerk des Gasthauses ist von aussen zu sehen und von innen nicht zu erreichen. Und die Fensterscheiben sind dunkle Flaechen ohne Spiegelung — von aussen sieht ein Fenster darum aus wie ein Loch.
+
+#### Ein Bauplan, zweimal gebaut
+
+Der Laden war das einzige Haus mit einem Innen, und sein Mauerwerk stand als ein langer Block Code mitten im Dorf. Als das Gasthaus dazukam, war die Frage nicht, ob man das kopiert, sondern wie man es *nicht* kopiert: Zwei Bauanleitungen für dasselbe Haus stimmen eine Weile überein und dann nicht mehr, und die Korrektur am Mauerwerk macht man beim zweiten Mal nicht.
+
+Jetzt steht in `ORT.innen` eine Liste begehbarer Häuser, und `schale(L)` baut daraus Sockel, Stufen, Dielen, vier Wände mit einer Öffnung, Decke und Dach. Unterschiedlich ist nur, was darin steht.
+
+**Die Tür sitzt bei jedem im örtlichen +z.** Das klingt nach Einschränkung, ist aber der Grund, warum es nur einen Bauplan gibt: Wohin die Tür in der Welt zeigt, entscheidet allein `ry`. Das Gasthaus steht eine Vierteldrehung weiter, und schon schaut seine Tür nach Westen zum Platz. Der erste Entwurf hatte dafür eine Angabe „Türseite" und in jeder Formel eine Fallunterscheidung — das waren zwei Baupläne, die sich nur zufällig ähnlich sahen.
+
+**Und dabei fiel ein Fehler auf, der vorher nicht auffallen konnte.** Die Funktion, die Weltkoordinaten in Hauskoordinaten umrechnet, drehte mit dem *negativen* Winkel zurück statt mit demselben — sie war nicht die Umkehrung dessen, wie `world.js` zeichnet. Beim Laden merkte das niemand, weil er `ry = 0` hat und beide Formeln dann dasselbe liefern. Beim gedrehten Gasthaus lag der Tresen danach quer durch den Raum an einer Stelle, wo gar keiner steht, und man blieb mitten im Gastraum hängen.
+
+#### Türen, die aufgehen
+
+Eine aufgemalte Tür ist eine Lüge, die man beim ersten Versuch bemerkt. Beide Türen hängen jetzt an einer Laibung und schwingen nach innen auf, sobald jemand auf 2,8 m herankommt — ohne Knopf, denn eine Tür, die man erst anklicken muss, ist ein Schalter mit einem Türblatt davor. Der Winkel läuft über eine glatte Blende, sonst schnappt sie auf wie ein Brett, das umfällt. Den Häusern ohne Innen hat das die aufgemalten Türen genommen: Wer eine Tür sieht, will hindurch.
+
+#### Die Gaststube
+
+Tresen mit Flaschenregal, vier Tische mit Bänken, ein Kamin, und dahinter der Wirt. Es ist dieselbe Figur wie der Outfitter — in diesem Tal sieht der hinter dem Tresen eben aus wie der davor —, aber mit **braunem Hemd**: Zwei Leute im selben Dorf mit demselben Hemd hätte man für einen Fehler gehalten, und zu Recht. Umgefärbt wird nur die Körpertextur, nicht der Kopf, sonst bekäme er ein braunes Gesicht.
+
+**Die Einrichtung steht in `ORT`, nicht in `world.js`** — in örtlichen Koordinaten, und Bau *und* Kollision lesen dieselbe Liste. Zwei Listen wären zwei Wahrheiten, die eine Weile übereinstimmen, und dann geht man durch den Tisch, den man sieht.
+
+**Der Kamin war zuerst eine Steinplatte mit einem Feuer davor** — das sah aus wie ein Brett, an dem es brennt. Eine Feuerstelle ist eine Öffnung: zwei Wangen, ein Sturz darüber, hinten eine rußige Platte, das Feuer dazwischen und darüber der Rauchfang bis zur Decke.
+
+Das Holz der Möbel bekam außerdem eine eigene Kachelung. Dieselbe Rindentextur über einen neun Meter langen Tresen gezogen ergibt Flecken von anderthalb Metern — das sieht aus wie Erde, nicht wie Holz.
+
+#### Die Arme gehen mit
+
+Der Angler hielt immer eine Rute — auch wenn gar keine im Bild war. Die zwei Arme werden nämlich von `setRig` geführt: die Rechte an den Griff, die Linke an die Schnur. Im Dorf und am Steuer blieb diese Haltung stehen, und über der Hüfte bewegte sich beim Gehen nichts. Das war das Unnatürlichste am ganzen Dorf.
+
+Jetzt gilt: **Ist die Rute weggepackt, führt `poseAngler` die Arme, und `setRig` lässt sie in Ruhe.** Ohne diese zweite Hälfte wäre es wirkungslos gewesen — `setRig` läuft später im Bild und hätte die Arme jedes Mal wieder an die unsichtbare Rute gestellt.
+
+Sie hängen dann und schwingen **gegengleich zum Bein derselben Seite** — rechter Arm vor, wenn das rechte Bein hinten ist. Das ist keine Schätzung: Gemessen über 40 Bilder beträgt die Korrelation zwischen rechter Hand und rechtem Fuß **−0,90**, die Hand legt dabei 55 cm zurück. Der Ausschlag hängt am selben Maß `A` wie die Beine, also steht auch der Arm still, wenn der Angler steht.
+
+**Mit Rute in der Hand schwingt die freie Hand leicht mit** — 12 cm statt 55 —, aber nur, solange sie nichts zu tun hat. Führt sie die Schnur oder drillt sie einen Fisch, bleibt sie, wo sie hingehört. Die Rutenhand rührt sich ohnehin nicht vom Griff: gemessener Abstand zum Griffstück über 40 Bilder 0,125 bis 0,128 m.
+
+#### Der Flächen-Scanner
+
+Zwei Flächen auf derselben Ebene kann die Grafikkarte nicht auseinanderhalten: Sie sind gleich weit weg, und je nach Blickwinkel gewinnt mal die eine, mal die andere. Das Bild flimmert. Bisher habe ich solche Stellen gesucht, indem ich auf Screenshots gestarrt habe — das findet, was gerade im Bild ist, und sonst nichts.
+
+`tools/flaechen.js` rechnet stattdessen. Es nimmt jeden sichtbaren Quader der Szene, bildet seine sechs Flächen und prüft jedes Paar auf parallel, gleiche Ebene, echte Überlappung. Zwei Verfeinerungen machen aus 188 Meldungen eine brauchbare Liste:
+
+- **Zeigen die Normalen auseinander, ist es ein Stoß.** Wand an Wand, Boden an Wand, Decke auf der Wandkrone: Jede der beiden Flächen steckt im anderen Körper und ist gar nicht zu sehen. Gefährlich ist nur der gleichgerichtete Fall — zwei Oberflächen, die beide nach außen schauen.
+- **Gleiches Material heißt unsichtbar.** Es flimmert dann zwischen zwei identischen Bildern. Gezählt, nicht gemeldet.
+
+Beim ersten Lauf im Dorf: 332 Quader, 198 Stöße, 56 stille Paare — und **9 echte Treffer**. Darunter zwei Häuser, die einander einen Meter weit durchwuchsen, Türpfosten, die durch den Sockel in den Boden sanken, und ein Türsturz, der fünf Zentimeter in die Wandstücke daneben ragte. Nach den Korrekturen: **0**.
+
+#### Was ein Bild kostet
+
+Die Bildrate im Dorf war nie gemessen, weil das Browserfenster bei den Versuchen versteckt war und der Browser dann auf 15 Bilder pro Sekunde drosselt — jede Zahl daraus wäre die Drossel gewesen, nicht die Last. (Genau das kam auch diesmal heraus: 66,7 ms Medianabstand, auf die Zehntelmillisekunde regelmäßig.)
+
+Gemessen wird darum, was ein Bild wirklich kostet: `render()` plus `gl.finish()`, vierzigmal, Median.
+
+| | Median | p95 | Zeichenaufrufe | Dreiecke |
+|---|---|---|---|---|
+| Gaststube | 2,0 ms | 5,3 ms | 43 | 192 000 |
+| Dorfplatz | 1,6 ms | 3,1 ms | 43 | 192 000 |
+| Ortseingang | 0,5 ms | 0,8 ms | — | — |
+| Revier (Vergleich) | 1,3 ms | 2,9 ms | 280 | 307 000 |
+
+Das Dorf liegt also in derselben Größenordnung wie eine Flussstrecke und hat dabei ein Sechstel der Zeichenaufrufe. Es ist kein Leistungsproblem.
+
 #### Die Kopfzeile und die Knöpfe gehören zum Ort
 
 Im Laden stand oben weiter **„Die Rausche · glasklar"** – der Name der Strecke und die Farbe eines Wassers, das dort nicht ist. Jetzt steht dort *Das Dorf*, und von den Bedingungen bleiben nur die, die es auch im Dorf gibt: Licht, Wind, Regen. Keine Wasserfarbe, keine Insektenprobe.

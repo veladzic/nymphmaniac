@@ -1321,10 +1321,34 @@ export class World {
         boneSwing(k.foot, Xw, -(L.hip.rotation.x + L.knee.rotation.x) * 0.6);
       }
     }
+    // --- Die Arme.
+    //
+    // Mit Rute in der Hand fuehrt sie die Montage: Die Rechte haelt den Griff, die Linke
+    // die Schnur, beide werden von setRig gesetzt. Ohne Rute wurden sie bisher trotzdem
+    // dorthin gestellt - im Dorf und am Steuer stand der Angler darum mit angewinkelten
+    // Armen da, als hielte er eine Rute, die niemand sieht, und beim Gehen bewegte sich
+    // nichts ueber der Huefte.
+    //
+    // Jetzt haengen sie und schwingen: gegengleich zum Bein derselben Seite, weil ein
+    // Mensch so geht - der rechte Arm vor, wenn das rechte Bein hinten ist. Dasselbe
+    // Mass A wie die Beine, also steht auch der Arm still, wenn der Angler steht.
+    const ruteWeg = this.ruteAn === false;
     for (const a of this.arms) {
       a.sh.set(a.sx * 0.225, 0.47, 0); this.torso.localToWorld(a.sh);
       if (a.bones) a.bones.up.getWorldPosition(a.sh);
-      if (a.sx < 0) { a.tg.set(-0.11, st.fight ? 0.36 : 0.16, st.fight ? -0.33 : -0.25); a.tg.x += Math.sin(ph) * 0.03 * A; this.torso.localToWorld(a.tg); }
+      if (ruteWeg) {
+        const sw = -Math.sin(ph + (a.sx > 0 ? Math.PI : 0));
+        a.tg.set(a.sx * 0.215, -0.09 + Math.abs(sw) * 0.05 * A, -0.02 - sw * 0.30 * A);
+        this.torso.localToWorld(a.tg);
+        this._arm(a, a.tg);
+      } else if (a.sx < 0) {
+        a.tg.set(-0.11, st.fight ? 0.36 : 0.16, st.fight ? -0.33 : -0.25);
+        a.tg.x += Math.sin(ph) * 0.03 * A;
+        // Auch mit Rute geht die freie Hand mit - nur nicht, solange sie die Schnur
+        // fuehrt oder den Fisch drillt. Dort hat sie eine Aufgabe.
+        if (!st.fight && !st.track) a.tg.z -= Math.sin(ph) * 0.07 * A;
+        this.torso.localToWorld(a.tg);
+      }
     }
   }
   _arm(a, target) {
@@ -1599,9 +1623,14 @@ export class World {
     }
     const inR = this.rigMode === 'euro' ? 0.0011 : 0.0024;
     for (let i = 0; i < 12; i++) { under(i + 2, q0); under(i + 3, q1); if (i === 0) { q0.copy(P[0]).addScaledVector(d0.subVectors(P[1], P[0]).normalize(), 0.06); this._rodFrame(d0); q0.addScaledVector(this._vz, -0.03); } placeSeg(this.inLine[i], q0, q1, inR); }
-    this._arm(this.arms[0], H);
-    if (this._fightGrip) this.arms[1].tg.copy(P[0]).addScaledVector(dir, 0.1).add(_d.set(0, -0.06, 0));
-    this._arm(this.arms[1], this.arms[1].tg);
+    // Ist die Rute weggepackt, haben die Arme hier nichts verloren: poseAngler hat sie
+    // schon gehen lassen, und diese zwei Zeilen wuerden sie jedes Bild wieder an eine
+    // Rute stellen, die gar nicht im Bild ist.
+    if (this.ruteAn !== false) {
+      this._arm(this.arms[0], H);
+      if (this._fightGrip) this.arms[1].tg.copy(P[0]).addScaledVector(dir, 0.1).add(_d.set(0, -0.06, 0));
+      this._arm(this.arms[1], this.arms[1].tg);
+    }
     // Schnur von der Spitze zum Ziel
     const tp = P[NSEG], N = this.NL, L = this._lp;
     const sag = Math.min(1.2, (1 - Math.min(1, s)) * 3.2);
@@ -1759,7 +1788,7 @@ export class World {
     this.clearFish();
     const river = makeRiver(rv);
     this.river = river;
-    this.imOrt = false;
+    this.imOrt = false; this.tueren = null;   // die Tueren des Dorfes gibt es hier nicht mehr
     const rnd = mulberry32(rv.seed * 7 + 3);
     const pal = rv.pal, tint = cond.light.tint, lid = cond.light.id;
     const C = hex => { const c = new THREE.Color(hex); c.r *= tint[0]; c.g *= tint[1]; c.b *= tint[2]; return c; };
@@ -2239,16 +2268,20 @@ export class World {
   // Geklont wird die geladene Figur mitten in ihrer Haltung, also muss die Ruhelage aus
   // dem Original zurueckgeholt werden - sonst steht der Haendler in der Pose, die der
   // Spieler im Augenblick des Klonens gerade hatte.
-  outfitterSetzen(x, y, z, ry) {
+  outfitterSetzen(x, y, z, ry, hemd) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry;
     this.env.add(g);
     (this._anglerP || Promise.resolve(false)).then(ok => {
       if (!ok || !this.rig || !this.rig.o || !g.parent) return;
       const o = cloneSkinned(this.rig.o);
+      let mats = this.anglerMats;
+      if (hemd) { mats = this.anglerMats.map((m, k) => { const c2 = m.clone(); if (k === 0) c2.color = new THREE.Color(hemd); return c2; }); }
       const ruhe = new Map();
       this.rig.o.traverse(n => { if (n.isBone && n.userData.rq) ruhe.set(n.name, n.userData.rq); });
       o.traverse(n => {
-        if (n.isSkinnedMesh) { n.material = this.anglerMats; n.castShadow = true; n.frustumCulled = false; }
+        // hemd faerbt nur die Koerpertextur um, nicht den Kopf: So wird aus derselben
+        // Figur ein anderer Mensch, und nicht einer mit braunem Gesicht.
+        if (n.isSkinnedMesh) { n.material = mats; n.castShadow = true; n.frustumCulled = false; }
         if (n.isBone && ruhe.has(n.name)) { n.quaternion.copy(ruhe.get(n.name)); n.userData.rq = ruhe.get(n.name).clone(); }
         n.layers.enable(1);
       });
@@ -2644,9 +2677,12 @@ export class World {
       { const q = P(0, 0.14); add(box(bw + R * 2 + 0.18, 0.1, 0.3, stein), q.x, uy - (bh + R) / 2 - 0.1, q.z, ry); }   // Bank
     };
 
+    // Die Haeuser ohne Innen: Kulisse am Platz. Sie haben keine Tuer - wer eine Tuer
+    // sieht, will hindurch, und eine aufgemalte Tuer, die sich nicht oeffnet, ist eine
+    // Luege, die man beim ersten Versuch bemerkt.
     for (const h of ORT.haeuser) {
       const gy = ort.heightAt(h.x, h.z);
-      const wand = h.art === 'scheune' ? holz : (h.art === 'gasthaus' ? putz : putz2);
+      const wand = h.art === 'scheune' ? holz : putz2;
       add(box(h.w + 0.22, 0.5, h.d + 0.22, stein), h.x, gy + 0.25, h.z, h.ry);     // Sockel
       add(box(h.w, h.h, h.d, wand), h.x, gy + h.h / 2 + 0.2, h.z, h.ry);
       if (h.art === 'scheune') {   // Riegel ueber der Holzwand
@@ -2657,101 +2693,178 @@ export class World {
       const reihen = h.h > 6 ? 2 : 1, nf = Math.max(2, Math.round(h.w / 3.4));
       for (let r = 0; r < reihen; r++) for (let k = 0; k < nf; k++)
         fenster(h.x, h.z, h.ry, (k - (nf - 1) / 2) * (h.w / nf), gy + 1.9 + r * 2.5, h.d / 2 + 0.05);
-      if (h.tuer) {
-        // Nach aussen zeigt die Richtung von der Hausmitte zur Tuer. Blatt, Rahmen und
-        // Vordach werden daran entlang gestaffelt - keine zwei Teile auf derselben Ebene.
-        const nx = h.tuer.x - h.x, nz2 = h.tuer.z - h.z, nl = Math.hypot(nx, nz2) || 1;
-        const ox2 = nx / nl, oz2 = nz2 / nl;
-        const quer = Math.abs(ox2) > Math.abs(oz2);
-        const D = d => ({ x: h.tuer.x + ox2 * d, z: h.tuer.z + oz2 * d });
-        const lx2 = -oz2, lz2 = ox2;   // quer zur Aussenrichtung
-        { const q = D(0.02); add(box(quer ? 0.08 : 1.15, 2.15, quer ? 1.15 : 0.08, tuerM), q.x, gy + 1.28, q.z, h.ry); }
-        { const q = D(0.07);
-          for (const sg of [-1, 1]) add(box(0.16, 2.5, 0.16, balken), q.x + lx2 * sg * 0.66, gy + 1.25, q.z + lz2 * sg * 0.66, h.ry);
-          add(box(quer ? 0.16 : 1.5, 0.18, quer ? 1.5 : 0.16, balken), q.x, gy + 2.55, q.z, h.ry); }
-        { const q = D(0.22); add(box(quer ? 0.7 : 2.0, 0.13, quer ? 2.0 : 0.7, dach), q.x, gy + 2.72, q.z, h.ry); }
-      }
     }
 
-    // --- Der Laden, und man geht hinein. Vier Waende mit einer Tuer, ein Boden, eine
-    // Decke, ein Tresen und ein Regal - mehr braucht ein Dorfladen nicht, und weniger
-    // waere eine Kulisse mit aufgemalter Tuer.
-    { const L = ORT.laden, gy = ort.heightAt(L.x, L.z), hw = L.w / 2, hd = L.d / 2, t = L.wand;
+    // --- Die begehbaren Haeuser: Laden und Gasthaus. Ein Bauplan, zweimal gebaut.
+    //
+    // Beide stehen auf einem Sockel, haben Stufen vor der Tuer, einen Dielenboden, vier
+    // Waende mit einer Oeffnung, eine Decke und ein Satteldach. Nur was darin steht,
+    // unterscheidet sie - und genau so gehoert es sich: Haetten sie zwei Bauplaene, waere
+    // jede Korrektur am Mauerwerk zweimal zu machen, und beim zweiten Mal vergisst man sie.
+    const innenputz = mat(0xe6ddcb, { ro: 0.97 });   // innen ist Putz glatt, nicht Fels
+    if (!this._dielen) { const d2 = T.bark.clone(); d2.wrapS = d2.wrapT = THREE.RepeatWrapping; d2.repeat.set(7, 2.2); d2.needsUpdate = true; this._dielen = d2; }
+    const dielen = mat(0xcbb79a, { map: this._dielen, ro: 0.95 });   // eigene Kopie mit 7x2,2 - Dielen laufen laengs
+    // Moebel brauchen eine feinere Maserung als eine Scheunenwand. Dieselbe Rinde, ueber
+    // einen neun Meter langen Tresen gezogen, ergibt Flecken von anderthalb Metern - das
+    // sieht aus wie Erde, nicht wie Holz. Vierzehn Wiederholungen machen daraus Maserung.
+    const moebelholz = mat(0xd4c3a6, { map: kachel(T.bark, 14, 4), nm: kachel(T.barkN, 14, 4), ro: 0.95 });
+    const moebelbalken = mat(0x9c8158, { map: kachel(T.bark, 12, 3), nm: kachel(T.barkN, 12, 3), ro: 0.95 });
+    this.tueren = [];
+
+    // Jede Wand ist ein Quader, aussen und innen also dieselbe Flaeche - aber nicht
+    // dasselbe Material: Draussen ist Putz koernig, drinnen glatt. BoxGeometry hat je
+    // Seite eine eigene Materialgruppe (+x, -x, +y, -y, +z, -z), also bekommt jede Wand
+    // eine Liste statt eines Materials. Zwei Quader uebereinander waeren der kurze Weg
+    // gewesen und haetten genau das Flimmern erzeugt, um das es hier geht.
+    const wandMat = (achse, aussen) => {
+      const m = [innenputz, innenputz, innenputz, innenputz, innenputz, innenputz];
+      m[achse === 'x' ? (aussen > 0 ? 0 : 1) : (aussen > 0 ? 4 : 5)] = putz;
+      return m;
+    };
+
+    const schale = L => {
+      const gy = ort.heightAt(L.x, L.z), hw = L.w / 2, hd = L.d / 2, t = L.wand, HOCH = L.hoch || L.h;
       const c = Math.cos(L.ry), si = Math.sin(L.ry);
-      // lokal -> Welt
-      const W = (ux, uz) => ({ x: L.x + ux * c + uz * si, z: L.z - ux * si + uz * c });
-      // Jede Wand ist ein Quader, aussen und innen also dieselbe Flaeche - aber nicht
-      // dasselbe Material: Draussen ist Putz koernig, drinnen glatt. BoxGeometry hat je
-      // Seite eine eigene Materialgruppe (+x, -x, +y, -y, +z, -z), also bekommt jede Wand
-      // eine Liste statt eines Materials. Zwei Quader uebereinander waeren der kurze Weg
-      // gewesen und haetten genau das Flimmern erzeugt, um das es hier geht.
-      const wandMat = (achse, aussen) => {
-        const m = [innenputz, innenputz, innenputz, innenputz, innenputz, innenputz];
-        m[achse === 'x' ? (aussen > 0 ? 0 : 1) : (aussen > 0 ? 4 : 5)] = putz;
-        return m;
-      };
-      const wandStueck = (ux, uz, bw, bd, achse, aussen, hoehe = L.h) => {
+      const W = (ux, uz) => ({ x: L.x + ux * c + uz * si, z: L.z - ux * si + uz * c });   // lokal -> Welt
+      const wandStueck = (ux, uz, bw, bd, achse, aussen, hoehe = HOCH, unten = 0) => {
         const q = W(ux, uz);
         const m = new THREE.Mesh(new THREE.BoxGeometry(bw, hoehe, bd), achse ? wandMat(achse, aussen) : innenputz);
-        add(m, q.x, gy + hoehe / 2 + 0.2, q.z, L.ry);
+        add(m, q.x, gy + unten + hoehe / 2 + 0.2, q.z, L.ry);
       };
       add(box(L.w + 0.3, 0.42, L.d + 0.3, stein), L.x, gy + 0.21, L.z, L.ry);        // Sockel
       // Zwei Stufen vor der Tuer. Der Dielenboden liegt einen halben Meter hoch - ohne
-      // sie betraete man den Laden, indem man durch die Sockelmauer steigt. Die Hoehen
+      // sie betraete man das Haus, indem man durch die Sockelmauer steigt. Die Hoehen
       // sind nicht geraten: Sie liegen auf der Rampe, die ort.js dem Spieler unter die
       // Fuesse legt (LADEN_BODEN ueber LADEN_TREPPE), damit er wirklich auf dem Stein
       // steht und nicht daneben in der Luft.
       { const q1 = W(0, hd + 0.30), q2 = W(0, hd + 0.60);
         add(box(L.tuerB + 1.0, 0.42, 0.30, stein), q1.x, gy + 0.11, q1.z, L.ry);
         add(box(L.tuerB + 1.4, 0.20, 0.30, stein), q2.x, gy - 0.05, q2.z, L.ry); }
-      if (!this._dielen) { const d2 = T.bark.clone(); d2.wrapS = d2.wrapT = THREE.RepeatWrapping; d2.repeat.set(7, 2.2); d2.needsUpdate = true; this._dielen = d2; }
-      const dielen = mat(0xcbb79a, { map: this._dielen, ro: 0.95 });   // eigene Kopie mit 7x2,2 - Dielen laufen laengs
-      const innenputz = mat(0xe6ddcb, { ro: 0.97 });   // innen ist Putz glatt, nicht Fels
       { const q = W(0, 0); add(box(L.w - t * 2, 0.12, L.d - t * 2, dielen), q.x, gy + 0.44, q.z, L.ry); }   // Dielenboden
       // Die Seitenwaende enden an den Stirnwaenden, statt durch sie hindurchzulaufen.
       // Vorher ueberlappten sie sich in den vier Ecken auf voller Hoehe, und zwei Flaechen
       // genau aufeinander sind genau das, was flimmert.
       wandStueck(-hw + t / 2, 0, t, L.d - t * 2, 'x', -1);                           // West
       wandStueck(hw - t / 2, 0, t, L.d - t * 2, 'x', 1);                             // Ost
-      wandStueck(0, -hd + t / 2, L.w, t, 'z', -1);                                   // Sued (hinten)
-      // Nordwand mit Tuer: zwei Stuecke und ein Sturz darueber
+      wandStueck(0, -hd + t / 2, L.w, t, 'z', -1);                                   // hinten
+      // Tuerwand: zwei Stuecke und ein Sturz darueber
       const seite = (L.w - L.tuerB) / 2;
       wandStueck(-(L.tuerB / 2 + seite / 2), hd - t / 2, seite, t, 'z', 1);
       wandStueck(L.tuerB / 2 + seite / 2, hd - t / 2, seite, t, 'z', 1);
-      { const q = W(0, hd - t / 2); add(box(L.tuerB + 0.1, L.h - 2.3, t, putz), q.x, gy + 0.2 + 2.3 + (L.h - 2.3) / 2, q.z, L.ry);
-        add(box(L.tuerB + 0.5, 0.18, t + 0.5, balken), q.x, gy + 2.42, q.z, L.ry); }   // Sturz
-      { const q = W(0, 0); add(box(L.w - t * 2, 0.16, L.d - t * 2, balken), q.x, gy + L.h + 0.12, q.z, L.ry); }   // Decke zwischen die Waende, nicht darueber
-      satteldach(L.x, gy + L.h + 0.28, L.z, L.w, L.d, L.ry, 2.0);
-      add(box(0.7, 1.4, 0.7, stein), L.x + L.w * 0.3, gy + L.h + 1.7, L.z - L.d * 0.2, L.ry);
-      // Schaufenster neben der Tuer
+      // Das Stueck ueber der Tuer ist genau so breit wie die Oeffnung. Vorher ragte es
+      // fuenf Zentimeter in die Wandstuecke daneben - mit derselben Flaeche auf derselben
+      // Ebene, und das flimmerte; der Flaechen-Scanner hat die sechs Stellen gemeldet.
+      wandStueck(0, hd - t / 2, L.tuerB, t, 'z', 1, HOCH - 2.3, 2.3);
+      { const q = W(0, hd - t / 2); add(box(L.tuerB + 0.5, 0.18, t + 0.5, balken), q.x, gy + 2.42, q.z, L.ry); }   // Sturz
+      { const q = W(0, 0); add(box(L.w - t * 2, 0.16, L.d - t * 2, balken), q.x, gy + L.h + 0.12, q.z, L.ry); }    // Decke zwischen die Waende, nicht darueber
+      satteldach(L.x, gy + HOCH + 0.28, L.z, L.w, L.d, L.ry, 2.0);
+      add(box(0.7, 1.4, 0.7, stein), L.x + L.w * 0.3 * c, gy + HOCH + 1.7, L.z - L.w * 0.3 * si, L.ry);
+      // Fenster: neben der Tuer, und je Stockwerk an den Laengsseiten
       fenster(L.x, L.z, L.ry, -(L.tuerB / 2 + seite / 2), gy + 1.9, hd + 0.03, 1.5, 1.4);
       fenster(L.x, L.z, L.ry, L.tuerB / 2 + seite / 2, gy + 1.9, hd + 0.03, 1.5, 1.4);
-      // Tresen quer im Raum, dahinter ein Regal
-      { const q = W(0, -hd + 1.9);
-        add(box(L.w - t * 2 - 0.8, 1.05, 0.8, holz), q.x, gy + 0.97, q.z, L.ry);
-        add(box(L.w - t * 2 - 0.6, 0.08, 1.0, balken), q.x, gy + 1.52, q.z, L.ry); }   // Platte
-      for (const uy of [1.0, 1.7, 2.4]) { const q = W(0, -hd + t + 0.3);
-        add(box(L.w - t * 2 - 1.2, 0.08, 0.5, holz), q.x, gy + uy, q.z, L.ry); }
-      // ein paar Schachteln ins Regal, sonst steht es leer
-      { const rr = mulberry32(7);
-        for (let k = 0; k < 14; k++) { const uy = [1.1, 1.8, 2.5][k % 3], ux = -L.w / 2 + 1.2 + rr() * (L.w - 2.6);
-          const q = W(ux, -hd + t + 0.3);
-          add(box(0.3 + rr() * 0.25, 0.22 + rr() * 0.16, 0.3, mat(rr() < 0.5 ? 0xc9a86a : 0x8aa0b4, { ro: 0.9 })), q.x, gy + uy + 0.15, q.z, L.ry); } }
-      this.ladenTresen = W(0, -hd + 1.9);
-      this.ladenBoden = gy + 0.5;
-      // Die Figur haengt 0,56 m unter ihrem Gruppenpunkt - so steht der Angler am Wasser.
-      // Ohne diesen Zuschlag steckte der Haendler bis zur Brust im Dielenboden.
-      // Gemessen, nicht geraten: Die Figur schaut in ihrer Gruppe nach +z, und der Kunde
-      // steht noerdlich des Tresens, also bei groesserem z. Mit dem frueheren Zuschlag von
-      // PI drehte sie dem Laden den Ruecken zu und redete mit dem Regal.
-      { const q = W(0, -hd + 1.15);   // einen Schritt hinter dem Tresen
-        this.outfitterSetzen(q.x, gy + 0.5 + 0.56, q.z, L.ry); }
+      for (let r = 0; r < (L.reihen || 1); r++) for (const sg of [-1, 1]) for (const uz of [-L.d / 4, L.d / 4]) {
+        // An den Seitenwaenden steht die Fensterflaeche quer: dieselbe Funktion, nur um
+        // eine Vierteldrehung weiter und mit vertauschten Achsen.
+        fenster(L.x, L.z, L.ry + sg * Math.PI / 2, -sg * uz, gy + 1.9 + r * 2.5, hw + 0.03, 1.2, 1.3);
+      }
+      // --- Die Tuer. Ein Blatt an der linken Laibung, das nach innen aufgeht, sobald
+      // jemand davorsteht. Eine Tuer, die sich nicht bewegt, ist ein Brett.
+      { const ang = W(-L.tuerB / 2 + 0.07, hd - t / 2);
+        const g = new THREE.Group(); g.position.set(ang.x, gy + 0.2 + 1.08, ang.z); g.rotation.y = L.ry;
+        const bb = L.tuerB - 0.14;
+        const bl = box(bb, 2.06, 0.07, tuerM); bl.position.set(bb / 2, 0, 0); bl.castShadow = bl.receiveShadow = true; g.add(bl);
+        for (const uy of [-0.62, 0.62]) { const be = box(0.3, 0.07, 0.085, balken); be.position.set(0.2, uy, 0); g.add(be); }   // Baender
+        const kl = box(0.07, 0.07, 0.2, balken); kl.position.set(bb - 0.16, -0.04, 0.1); g.add(kl);                             // Klinke
+        this.env.add(g);
+        const vor = W(0, hd + 0.9);
+        this.tueren.push({ g, zu: L.ry, auf: L.ry + 1.95, k: 0, x: vor.x, z: vor.z }); }
       // Eine Lampe unter der Decke. Ein Raum mit Dach bekommt vom Himmel nichts ab, und
-      // ohne sie steht der Haendler im Dunkeln - gemessen war das Bild dort fast schwarz.
+      // ohne sie steht der Wirt im Dunkeln - gemessen war das Bild dort fast schwarz.
       { const lamp = new THREE.PointLight(0xffe4b8, 14, 16, 1.6);
         lamp.position.set(L.x, gy + L.h - 0.5, L.z); this.env.add(lamp);
         const sch = box(0.5, 0.16, 0.5, mat(0xf0e2c4, { ro: 0.7 }));
         sch.position.set(L.x, gy + L.h - 0.26, L.z); this.env.add(sch); }
+      return { gy, W, hw, hd, t, boden: gy + 0.5 };
+    };
+
+    for (const L of ORT.innen) {
+      const { gy, W, hw, hd, t, boden } = schale(L);
+      // Der Tresen steht in beiden Haeusern quer im Raum: Er trennt den, der kauft, von
+      // dem, der verkauft, und ort.js laesst niemanden darueber klettern.
+      const tr = W(0, -hd + L.tresenU);
+      add(box(L.w - t * 2 - 0.8, 1.05, 0.8, moebelholz), tr.x, gy + 0.97, tr.z, L.ry);
+      add(box(L.w - t * 2 - 0.6, 0.08, 1.0, moebelbalken), tr.x, gy + 1.52, tr.z, L.ry);   // Platte
+      // Regal an der Rueckwand
+      for (const uy of [1.0, 1.7, 2.4]) { const q = W(0, -hd + t + 0.3);
+        add(box(L.w - t * 2 - 1.2, 0.08, 0.5, moebelholz), q.x, gy + uy, q.z, L.ry); }
+
+      if (L.id === 'laden') {
+        // Schachteln ins Regal, sonst steht es leer
+        // Nicht frei wuerfeln, sondern auf Plaetze setzen und nur ruckeln: Zweimal
+        // derselbe Zufallswert haette zwei Schachteln ineinandergestellt, und zwei
+        // Flaechen am selben Ort flimmern. Genau das hat der Flaechen-Scanner bei den
+        // Flaschen im Gasthaus gefunden.
+        const rr = mulberry32(7), fach = (L.w - 2.6) / 5;
+        for (let k = 0; k < 14; k++) { const uy = [1.1, 1.8, 2.5][k % 3];
+          const ux = -L.w / 2 + 1.3 + (Math.floor(k / 3) + 0.5) * fach + (rr() - 0.5) * fach * 0.4;
+          const q = W(ux, -hd + t + 0.3);
+          add(box(0.3 + rr() * 0.25, 0.22 + rr() * 0.16, 0.3, mat(rr() < 0.5 ? 0xc9a86a : 0x8aa0b4, { ro: 0.9 })), q.x, gy + uy + 0.15, q.z, L.ry); }
+        this.ladenTresen = tr; this.ladenBoden = boden;
+        // Die Figur haengt 0,56 m unter ihrem Gruppenpunkt - so steht der Angler am Wasser.
+        // Ohne diesen Zuschlag steckte der Haendler bis zur Brust im Dielenboden.
+        // Gemessen, nicht geraten: Die Figur schaut in ihrer Gruppe nach +z, und der Kunde
+        // steht auf der Tuerseite, also bei groesserem z.
+        { const q = W(0, -hd + L.tresenU - 0.75);
+          this.outfitterSetzen(q.x, boden + 0.56, q.z, L.ry); }
+      } else {
+        // --- Die Gaststube: Flaschen im Regal, Tische mit Baenken, ein Kamin.
+        const rr = mulberry32(13), fach = (L.w - 2.4) / 6;
+        for (let k = 0; k < 16; k++) { const uy = [1.1, 1.8, 2.5][k % 3];
+          const ux = -L.w / 2 + 1.2 + (Math.floor(k / 3) + 0.5) * fach + (rr() - 0.5) * fach * 0.35;
+          const q = W(ux, -hd + t + 0.3);
+          add(box(0.12, 0.3 + rr() * 0.12, 0.12, mat(rr() < 0.5 ? 0x4a6b3c : 0x6b4a2c, { ro: 0.5 })), q.x, gy + uy + 0.2, q.z, L.ry); }
+        // Gebaut wird aus ORT.moebel - derselben Liste, die ort.js fuer die Kollision
+        // liest. Was man sieht, steht einem also auch wirklich im Weg.
+        for (const m of L.moebel) {
+          const q = W(m.ux, m.uz);
+          if (m.art === 'tisch') {
+            add(box(1.5, 0.09, 0.95, moebelbalken), q.x, gy + 1.26, q.z, L.ry);           // Tischplatte
+            for (const sx of [-0.6, 0.6]) add(box(0.1, 1.2, 0.1, moebelholz), q.x + sx * Math.cos(L.ry), gy + 1.1, q.z - sx * Math.sin(L.ry), L.ry);
+            for (const sz of [-0.85, 0.85]) { const b2 = W(m.ux, m.uz + sz);               // zwei Baenke
+              add(box(1.6, 0.08, 0.34, moebelholz), b2.x, gy + 0.98, b2.z, L.ry);
+              for (const sx of [-0.65, 0.65]) add(box(0.09, 0.44, 0.09, moebelholz), b2.x + sx * Math.cos(L.ry), gy + 0.76, b2.z - sx * Math.sin(L.ry), L.ry); }
+          } else {
+            // --- Der Kamin. Erst war er eine Steinplatte mit einem Feuer davor, und das
+            // sah aus wie ein Brett, an dem es brennt. Eine Feuerstelle ist eine Oeffnung:
+            // zwei Wangen, ein Sturz darueber, hinten eine russige Platte und das Feuer
+            // dazwischen. Ueber dem Sturz steigt der Rauchfang zur Decke.
+            //
+            // Der Kamin steht an der oertlichen -x-Wand: Seine Tiefe laeuft in x, seine
+            // Breite laengs der Wand in z. "Vor dem Kamin" ist darum oertlich +x.
+            // Alle Hoehen zaehlen ab dem Dielenboden, und der liegt einen halben Meter
+            // ueber dem Gelaende - ohne diesen Zuschlag steckt die Feuerstelle im Boden.
+            const B = gy + 0.5, russ = mat(0x241e1a, { ro: 1 });
+            const OEFF = 1.4, wange = (m.bd - 1.2) / 2;                        // Oeffnung und die zwei Wangen
+            for (const sz of [-1, 1]) { const w2 = W(m.ux, m.uz + sz * (m.bd - wange) / 2);
+              add(box(m.bw, OEFF, wange, stein), w2.x, B + OEFF / 2, w2.z, L.ry); }
+            add(box(m.bw, 0.45, m.bd, stein), q.x, B + OEFF + 0.225, q.z, L.ry);           // Sturz
+            { const r2 = W(m.ux - m.bw / 2 + 0.09, m.uz);                                  // Russplatte hinten
+              add(box(0.18, OEFF, m.bd - wange * 2, russ), r2.x, B + OEFF / 2, r2.z, L.ry); }
+            { const rf = W(m.ux + 0.06, m.uz), oben = gy + L.h + 0.04, unten = B + OEFF + 0.45;
+              add(box(m.bw * 0.76, oben - unten, m.bd * 0.6, stein), rf.x, (oben + unten) / 2, rf.z, L.ry); }   // Rauchfang
+            { const fe = W(m.ux - 0.06, m.uz);                                             // Glut in der Oeffnung
+              add(box(0.44, 0.3, m.bd - wange * 2 - 0.45, mat(0xff7a2a, { ro: 1, roh: true })), fe.x, B + 0.15, fe.z, L.ry);
+              const gl = new THREE.PointLight(0xff9a3c, 9, 11, 1.8);
+              const lp = W(m.ux + 0.3, m.uz); gl.position.set(lp.x, B + 0.5, lp.z); this.env.add(gl); }
+          }
+        }
+        this.gasthausTresen = tr;
+        // Der Wirt sieht aus wie jeder hier, aber nicht wie der Haendler: dieselbe Figur
+        // mit braunem Hemd. Zwei Leute im selben Dorf mit demselben Hemd haette man fuer
+        // einen Fehler gehalten, und zu Recht.
+        { const q = W(0, -hd + L.tresenU - 0.75);
+          this.outfitterSetzen(q.x, boden + 0.56, q.z, L.ry, 0x8a6a46); }
+      }
     }
 
     // --- Das Revierbrett: eine Tafel auf zwei Pfosten. Daran haengt, wo man fischen darf.
@@ -3331,6 +3444,16 @@ export class World {
   update(dt, t, px, pz, gy, focus) {
     this._autoScale();
     this.timeU.value = t;
+    // Die Tueren im Dorf gehen auf, wenn jemand davorsteht, und von selbst wieder zu.
+    // Kein Knopf: Eine Tuer, die man erst anklicken muss, ist ein Schalter mit einem
+    // Tuerblatt davor. Der Winkel laeuft weich (glatte Blende statt linear), sonst
+    // schnappt sie wie ein Brett, das umfaellt.
+    if (this.tueren) for (const tu of this.tueren) {
+      const nah = Math.hypot(px - tu.x, pz - tu.z) < 2.8 ? 1 : 0;
+      tu.k += (nah - tu.k) * Math.min(1, dt * 4.2);
+      const e = tu.k * tu.k * (3 - 2 * tu.k);
+      tu.g.rotation.y = tu.zu + (tu.auf - tu.zu) * e;
+    }
     this._fahrt = (this._fahrt || 0) + ((this._fahrtZiel || 0) - (this._fahrt || 0)) * Math.min(1, dt * 2.4);
     const kk = Math.min(1, dt * 3);
     this.camZ += (pz - this.camZ) * kk; this.camX += (px - this.camX) * kk;
@@ -3349,7 +3472,7 @@ export class World {
     const fahrt = this._fahrt || 0;
     // Im Laden ist kein Platz fuer einen Kameraarm von vier Metern: Er steckte in der
     // Rueckwand, und das Bild war braun. Drinnen rueckt sie dicht auf und tiefer.
-    const innen = this.river && this.river.imLaden && this.river.imLaden(cxp, cz) ? 1 : 0;
+    const innen = this.river && this.river.imInnen && this.river.imInnen(cxp, cz) ? 1 : 0;
     this._innen = (this._innen || 0) + (innen - (this._innen || 0)) * Math.min(1, dt * 5);
     const ik = this._innen;
     const ox = clamp(cu * (por ? 0.13 : 0.42), -1.6, 1.6) * fw * (1 - fahrt) * (1 - ik);

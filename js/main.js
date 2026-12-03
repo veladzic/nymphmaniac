@@ -1635,9 +1635,11 @@ const ortNah = (p, r = 3.6) => Math.hypot(S.px - p.x, S.pz - p.z) < r;
 // Was gerade in Reichweite ist: der Laden, das Gasthaus oder das Revierbrett.
 function ortZiel() {
   if (!imOrt || S.mode !== 'idle') return null;
-  // Im Laden zaehlt der Tresen, draussen die Tuer.
-  if (river.imLaden(S.px, S.pz)) return ortNah(river.tresen(), 3.2) ? 'laden' : null;
-  for (const h of ORT.haeuser) if (h.tuer && ortNah(h.tuer)) return 'gasthaus';
+  // Drinnen zaehlt der Tresen. Draussen gibt es keinen Knopf mehr, der ein Haus
+  // ersetzt: Man geht hinein. Ein Knopf an der Tuer waere die aufgemalte Tuer in
+  // anderer Form - er erledigt, wofuer der Raum dahinter gebaut ist.
+  const L = river.imInnen(S.px, S.pz);
+  if (L) return ortNah(river.tresenVon(L), 3.2) ? L.id : null;
   if (ortNah(ORT.brett, 4.0)) return 'brett';
   return null;
 }
@@ -1785,7 +1787,7 @@ function enterOrt(imAuto) {
 }
 
 // Wo man im Ort gehen darf: auf Strasse und Platz, aber nicht durch Waende.
-const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && river.ladenFrei(x, z) && Math.hypot(x, z) < 72;
+const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && river.innenFrei(x, z) && Math.hypot(x, z) < 72;
 const ortFahrbar = (x, z) => river.strasseY(x, z) != null && river.hausD(x, z) > 2.4 && z > ORT.aus - 2 && z < 58;
 
 // ---------- Das Auto ----------
