@@ -1,7 +1,7 @@
 // 3D-Welt v2: realistischeres Wasser, Licht & Schatten, Vegetation, Felsen, Berge, Angler, Fische
 import * as THREE from './three.module.min.js';
 import { makeRiver, mulberry32, vnoise, LANE_X, Z_BRUECKE } from './river.js';
-import { ORT, makeOrt } from './ort.js';
+import { ORT, LEUTE, makeOrt } from './ort.js';
 import { LOOK as FISH_LOOK } from './fishart.js';
 import { Fauna } from './fauna.js';
 
@@ -9,6 +9,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion();
 const _rl0 = new THREE.Vector3(), _rl1 = new THREE.Vector3(), _rl2 = new THREE.Vector3();
+// boneAim schreibt unterwegs in _v2. Wer eine Blickrichtung ueber mehrere boneAim-Aufrufe
+// hinweg braucht, darf sie darum nicht in _v2 halten - genau das tat der Haendler, und
+// sein rechter Arm zielte danach dorthin, wohin zuletzt sein linker Unterarm zeigte.
+const _lv0 = new THREE.Vector3(), _lv1 = new THREE.Vector3();
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _XA = new THREE.Vector3(1, 0, 0);
 // Knochen aus der Ruhehaltung heraus um eine Welt-Achse drehen (relativ zum aktuell gestellten Elternknochen)
@@ -1788,7 +1792,7 @@ export class World {
     this.clearFish();
     const river = makeRiver(rv);
     this.river = river;
-    this.imOrt = false; this.tueren = null;   // die Tueren des Dorfes gibt es hier nicht mehr
+    this.imOrt = false; this.tueren = null; this.leute = null;   // Tueren und Leute des Dorfes gibt es hier nicht mehr
     const rnd = mulberry32(rv.seed * 7 + 3);
     const pal = rv.pal, tint = cond.light.tint, lid = cond.light.id;
     const C = hex => { const c = new THREE.Color(hex); c.r *= tint[0]; c.g *= tint[1]; c.b *= tint[2]; return c; };
@@ -2268,40 +2272,161 @@ export class World {
   // Geklont wird die geladene Figur mitten in ihrer Haltung, also muss die Ruhelage aus
   // dem Original zurueckgeholt werden - sonst steht der Haendler in der Pose, die der
   // Spieler im Augenblick des Klonens gerade hatte.
+  // Eine zweite, dritte, achte Ausgabe derselben Figur. Der Haendler machte das schon,
+  // und der Wirt noch einmal daneben; mit den Dorfleuten waere es ein drittes Mal
+  // dasselbe geworden. hemd faerbt nur die Koerpertextur um, nicht den Kopf - so wird
+  // aus derselben Figur ein anderer Mensch und nicht einer mit braunem Gesicht.
+  figurKlonen(hemd) {
+    const o = cloneSkinned(this.rig.o);
+    let mats = this.anglerMats;
+    if (hemd) { mats = this.anglerMats.map((m, k) => { const c2 = m.clone(); if (k === 0) c2.color = new THREE.Color(hemd); return c2; }); }
+    const ruhe = new Map();
+    this.rig.o.traverse(n => { if (n.isBone && n.userData.rq) ruhe.set(n.name, n.userData.rq); });
+    o.traverse(n => {
+      if (n.isSkinnedMesh) { n.material = mats; n.castShadow = true; n.frustumCulled = false; }
+      if (n.isBone && ruhe.has(n.name)) { n.quaternion.copy(ruhe.get(n.name)); n.userData.rq = ruhe.get(n.name).clone(); }
+      n.layers.enable(1);
+    });
+    o.scale.setScalar(0.01); o.rotation.y = Math.PI; o.position.y = -0.56;
+    o.updateMatrixWorld(true);
+    return o;
+  }
+
+  // Die Knochen, die eine gehende oder sitzende Figur braucht. Namen wie im Modell.
+  figurRig(o) {
+    const B = n => o.getObjectByName('Bip01_' + n);
+    const seite = k => ({ thigh: B(k + '_Thigh'), calf: B(k + '_Calf'), foot: B(k + '_Foot'), up: B(k + '_UpperArm'), fo: B(k + '_Forearm'), hand: B(k + '_Hand') });
+    return { o, spine: B('Spine'), spine1: B('Spine1'), R: seite('R'), L: seite('L') };
+  }
+
+  // Die Arme aus der T-Haltung herunter. vr ist, wohin die Figur schaut, re ihre
+  // Rechte; vor ist, wie weit die Hand nach vorn greift (Tresen, Tisch, Schritt).
+  armeRunter(rig, vr, re, vorL, vorR) {
+    const VR = _lv0.copy(vr), RE = _lv1.copy(re);
+    for (const k of ['L', 'R']) {
+      const sg = k === 'L' ? 1 : -1, v = k === 'L' ? vorL : vorR;
+      const up = rig[k].up, fo = rig[k].fo;
+      if (up) boneAim(up, _rl1.set(0, -1, 0).addScaledVector(RE, sg * 0.22).addScaledVector(VR, 0.05 + v).normalize());
+      if (fo) boneAim(fo, _rl2.set(0, -0.62, 0).addScaledVector(RE, sg * 0.1).addScaledVector(VR, 0.78 + v).normalize());
+    }
+  }
+
+  // ---------- Die Leute im Dorf ----------
+  // Das Tal hatte zwei Menschen, und beide standen hinter einem Tresen. Ein Dorf, auf
+  // dessen Strasse sich nichts ruehrt, ist eine Kulisse mit Tueren - und das faellt
+  // genau in dem Augenblick auf, in dem man zum ersten Mal hindurchgeht statt daran
+  // vorbeizufahren.
+  //
+  // Es ist dieselbe Figur wie der Angler, geklont wie der Haendler. Was ihnen fehlte,
+  // war ein Weg und ein Schritt.
+  leuteBauen(ort) {
+    this.leute = [];
+    this._ortH = ort.heightAt;
+    for (const p of LEUTE) {
+      const st = p.weg ? p.weg[0] : [p.x, p.z];
+      const d = { id: p.id, tempo: p.tempo || 1, weg: p.weg || null, i: 1, A: 0,
+        ph: (p.id.length * 1.7) % 6.283, x: st[0], z: st[1], face: p.ry || 0, g: null, rig: null };
+      const g = new THREE.Group();
+      g.position.set(d.x, ort.heightAt(d.x, d.z) + 0.56, d.z);
+      g.rotation.y = d.face;
+      this.env.add(g); d.g = g;
+      (this._anglerP || Promise.resolve(false)).then(ok => {
+        if (!ok || !this.rig || !this.rig.o || !g.parent) return;
+        g.add(this.figurKlonen(p.hemd));
+        d.rig = this.figurRig(g.children[0]);
+      }).catch(() => { /* ohne Modell bleibt das Dorf eben leer */ });
+      this.leute.push(d);
+    }
+  }
+
+  // Ein Gast an einem Tisch. Sitzen heisst: das Becken auf Bankhoehe, der Oberschenkel
+  // nach vorn, der Unterschenkel zurueck. Die Bank liegt 0,52 m ueber den Dielen, die
+  // Huefte einer stehenden Figur 0,85 m ueber ihren Fuessen - die Differenz ist genau,
+  // wie weit die Figur sich setzt.
+  gastSetzen(x, z, boden, ry, hemd) {
+    const g = new THREE.Group();
+    g.position.set(x, boden + 0.56 - 0.33, z); g.rotation.y = ry;
+    this.env.add(g);
+    (this._anglerP || Promise.resolve(false)).then(ok => {
+      if (!ok || !this.rig || !this.rig.o || !g.parent) return;
+      const o = this.figurKlonen(hemd);
+      g.add(o); g.updateMatrixWorld(true);
+      const rig = this.figurRig(o);
+      const Xw = _a.set(1, 0, 0).applyQuaternion(g.quaternion);
+      for (const k of [rig.R, rig.L]) {
+        boneSwing(k.thigh, Xw, 1.45);
+        boneSwing(k.calf, Xw, -1.55);
+        boneSwing(k.foot, Xw, 0.2);
+      }
+      this.armeRunter(rig, _v2.set(0, 0, 1).applyQuaternion(g.quaternion),
+        _rl0.set(1, 0, 0).applyQuaternion(g.quaternion), 0.3, 0.3);
+    }).catch(() => { /* dann bleibt der Tisch eben frei */ });
+  }
+
+  // Ein Schritt je Bild. Der Weg ist ein Kreis, der Ausschlag A faehrt weich hoch und
+  // runter, und derselbe Ausschlag treibt Beine, Arme und das Wiegen des Koerpers - wer
+  // steht, steht darum auch wirklich still.
+  leuteUpdate(dt, px, pz) {
+    for (const d of this.leute) {
+      if (!d.rig) continue;
+      // Wer dem Spieler in die Quere kommt, bleibt stehen. Anhalten ist hoeflicher als
+      // eine Kollision: Eine Figur, die den Weg versperrt, aergert mehr als eine, durch
+      // die man im Notfall hindurchgeht.
+      const geht = !!d.weg && Math.hypot(d.x - px, d.z - pz) > 1.6;
+      d.A += ((geht ? 1 : 0) - d.A) * Math.min(1, dt * 4);
+      if (d.weg && d.A > 0.02) {
+        const zi = d.weg[d.i], dx = zi[0] - d.x, dz = zi[1] - d.z, dd = Math.hypot(dx, dz);
+        if (dd < 0.3) d.i = (d.i + 1) % d.weg.length;
+        else {
+          const s = d.tempo * d.A * dt;
+          d.x += dx / dd * s; d.z += dz / dd * s;
+          // Nicht springen, sondern eindrehen: Eine Figur, die an jedem Wegpunkt
+          // schlagartig die Richtung wechselt, sieht aus wie ein Fehler.
+          const e = ((Math.atan2(dx, dz) - d.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          d.face += e * Math.min(1, dt * 3.2);
+        }
+      }
+      d.ph += dt * (5 + 5 * d.A);
+      const g = d.g, rig = d.rig, A = d.A, ph = d.ph;
+      g.position.set(d.x, (this._ortH ? this._ortH(d.x, d.z) : 0) + 0.56, d.z);
+      g.rotation.y = d.face;
+      rig.o.position.y = -0.56 + Math.abs(Math.sin(ph)) * 0.03 * A;
+      g.updateMatrixWorld(true);
+      const Xw = _a.set(1, 0, 0).applyQuaternion(g.quaternion);
+      boneSwing(rig.spine, Xw, -0.05 * A);
+      for (const sx of [1, -1]) {
+        const k = sx > 0 ? rig.R : rig.L, q = ph + (sx > 0 ? Math.PI : 0);
+        const hip = Math.sin(q) * 0.5 * A, knee = -(0.08 + Math.max(0, Math.sin(q + 0.9)) * 0.85) * A - 0.04;
+        boneSwing(k.thigh, Xw, hip);
+        boneSwing(k.calf, Xw, knee);
+        boneSwing(k.foot, Xw, -(hip + knee) * 0.6);
+      }
+      // Die Arme gehen mit, gegengleich zum Bein derselben Seite - dieselbe Regel wie
+      // beim Spieler. Welches Vorzeichen das ist, war nicht zu erschliessen: Das rechte
+      // Bein laeuft auf ph + PI, der Arm also scheinbar auf ph - gemessen kam dabei eine
+      // Korrelation von +0,89 heraus, Arm und Bein schwangen gleichsinnig. Jetzt ist es
+      // andersherum, und gemessen stimmt es.
+      const sw = Math.sin(ph) * 0.42 * A;
+      this.armeRunter(rig, _v2.set(0, 0, 1).applyQuaternion(g.quaternion),
+        _rl0.set(1, 0, 0).applyQuaternion(g.quaternion), sw, -sw);
+    }
+  }
+
   outfitterSetzen(x, y, z, ry, hemd) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry;
     this.env.add(g);
     (this._anglerP || Promise.resolve(false)).then(ok => {
       if (!ok || !this.rig || !this.rig.o || !g.parent) return;
-      const o = cloneSkinned(this.rig.o);
-      let mats = this.anglerMats;
-      if (hemd) { mats = this.anglerMats.map((m, k) => { const c2 = m.clone(); if (k === 0) c2.color = new THREE.Color(hemd); return c2; }); }
-      const ruhe = new Map();
-      this.rig.o.traverse(n => { if (n.isBone && n.userData.rq) ruhe.set(n.name, n.userData.rq); });
-      o.traverse(n => {
-        // hemd faerbt nur die Koerpertextur um, nicht den Kopf: So wird aus derselben
-        // Figur ein anderer Mensch, und nicht einer mit braunem Gesicht.
-        if (n.isSkinnedMesh) { n.material = mats; n.castShadow = true; n.frustumCulled = false; }
-        if (n.isBone && ruhe.has(n.name)) { n.quaternion.copy(ruhe.get(n.name)); n.userData.rq = ruhe.get(n.name).clone(); }
-        n.layers.enable(1);
-      });
-      o.scale.setScalar(0.01); o.rotation.y = Math.PI; o.position.y = -0.56;
-      o.updateMatrixWorld(true);
+      const o = this.figurKlonen(hemd);
       // Aus der T-Haltung die Arme herunter. Ein Haendler mit ausgebreiteten Armen ist
       // eine Vogelscheuche; einer, der die Haende auf den Tresen legt, ist ein Haendler.
       // Die Arme nicht um eine Achse drehen, sondern auf eine Richtung zielen - genau so
       // stellt poseAngler die Arme des Spielers. Mit Drehungen um die Weltachse blieb der
       // Haendler in der T-Haltung stehen: Welche Achse die richtige ist, haengt daran, wie
       // die Figur gerade steht, und das weiss boneAim von selbst.
-      const B = n => o.getObjectByName('Bip01_' + n);
       const vr = o.getWorldQuaternion(_q4) && _v2.set(0, 0, 1).applyQuaternion(_q4);   // wohin die Figur schaut
       const re = _rl0.set(1, 0, 0).applyQuaternion(_q4);                                // und was rechts ist
-      for (const k of ['L', 'R']) {
-        const sg = k === 'L' ? 1 : -1;
-        const up = B(k + '_UpperArm'), fo = B(k + '_Forearm');
-        if (up) boneAim(up, _rl1.set(0, -1, 0).addScaledVector(re, sg * 0.22).addScaledVector(vr, 0.05).normalize());
-        if (fo) boneAim(fo, _rl2.set(0, -0.62, 0).addScaledVector(re, sg * 0.1).addScaledVector(vr, 0.78).normalize());
-      }
+      this.armeRunter(this.figurRig(o), vr, re, 0, 0);
       g.add(o);
       this.outfitter = g;
     }).catch(() => { /* ohne Figur steht der Laden eben leer */ });
@@ -2864,6 +2989,10 @@ export class World {
         // einen Fehler gehalten, und zu Recht.
         { const q = W(0, -hd + L.tresenU - 0.75);
           this.outfitterSetzen(q.x, boden + 0.56, q.z, L.ry, 0x8a6a46); }
+        // Und die Gaeste an den Tischen. Aus derselben Liste wie die Moebel, also sitzt
+        // niemand dort, wo keine Bank steht.
+        for (const ga of (L.gaeste || [])) { const q = W(ga.ux, ga.uz);
+          this.gastSetzen(q.x, q.z, boden, L.ry + ga.ry, ga.hemd); }
       }
     }
 
@@ -2898,6 +3027,7 @@ export class World {
     // --- Und das Auto, am Ortseingang abgestellt.
     this.autoSetzen(this.env, mat, box, C, { season: 1 }, ORT.ein.x, ort.heightAt(ORT.ein.x, ORT.ein.z), ORT.ein.z, ORT.ein.yaw, this.obst);
     this.grass = null;
+    this.leuteBauen(ort);
     return ort;
   }
 
@@ -3454,6 +3584,7 @@ export class World {
       const e = tu.k * tu.k * (3 - 2 * tu.k);
       tu.g.rotation.y = tu.zu + (tu.auf - tu.zu) * e;
     }
+    if (this.leute) this.leuteUpdate(dt, px, pz);
     this._fahrt = (this._fahrt || 0) + ((this._fahrtZiel || 0) - (this._fahrt || 0)) * Math.min(1, dt * 2.4);
     const kk = Math.min(1, dt * 3);
     this.camZ += (pz - this.camZ) * kk; this.camX += (px - this.camX) * kk;

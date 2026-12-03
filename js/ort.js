@@ -46,6 +46,14 @@ export const ORT = {
         { ux: 2.7, uz: 0.3, bw: 1.7, bd: 2.2, art: 'tisch' },
         { ux: -2.7, uz: 0.3, bw: 1.7, bd: 2.2, art: 'tisch' },
         { ux: -4.21, uz: -0.5, bw: 0.9, bd: 2.0, art: 'kamin' },
+      ],
+      // Wer an den Tischen sitzt. Oertliche Koordinaten wie die Moebel, ry oertlich
+      // gegen +z gerechnet - eine Bank liegt 0,85 m neben der Tischmitte, und wer
+      // darauf sitzt, schaut zum Tisch.
+      gaeste: [
+        { ux: 2.2, uz: 3.75, ry: Math.PI, hemd: 0x8a4a3a },
+        { ux: 3.2, uz: 2.05, ry: 0, hemd: 0x3f5a4a },
+        { ux: -2.7, uz: 1.15, ry: Math.PI, hemd: 0x6a6a7c },
       ] },
   ],
 
@@ -63,6 +71,22 @@ export const ORT = {
 // Die begehbaren Haeuser stehen auf einem Sockel - drinnen liegen die Dielen einen
 // halben Meter ueber der Wiese. Diese zwei Zahlen gelten fuer das Gelaende und fuer die
 // Stufen davor, damit der Spieler wirklich auf dem Holz steht und nicht darin.
+// ---------- Wer sich im Dorf bewegt ----------
+// Bisher hatte das Tal zwei Menschen, und beide standen hinter einem Tresen. Ein Dorf,
+// in dem sich auf der Strasse nichts ruehrt, ist eine Kulisse mit Tueren.
+//
+// Die Wege laufen im Kreis: Der letzte Punkt ist der erste. Ein Weg, der endet, zwingt
+// die Figur zum Umdrehen - und eine Figur, die auf der Stelle kehrtmacht, sieht aus wie
+// ein Fehler, nicht wie ein Spaziergang.
+export const LEUTE = [
+  { id: 'platz', hemd: 0x6d7f4a, tempo: 1.05,
+    weg: [[5.5, 8], [14, 6], [18.6, 7.2], [18, -2], [12, -4.2], [5.8, -6], [4.4, 1], [5.5, 8]] },
+  { id: 'strasse', hemd: 0x7a5a7a, tempo: 1.3,
+    weg: [[0.4, 26], [-0.8, 12], [-3.2, -6], [-4.6, -24], [-3.2, -6], [-0.8, 12], [0.4, 26]] },
+  // Einer steht und liest, was am Brett haengt.
+  { id: 'brett', hemd: 0x4a6478, x: 6.4, z: -2.6, ry: -1.02 },
+];
+
 export const LADEN_BODEN = 0.50;    // Oberkante der Dielen ueber dem Gelaende
 export const LADEN_TREPPE = 0.75;   // Tiefe der Stufen vor der Tuer
 

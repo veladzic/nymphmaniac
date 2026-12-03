@@ -830,7 +830,7 @@ Der Angelladen ist das einzige Haus mit einem Innen. Er besteht darum nicht aus 
 
 **Die Kamera musste mit.** Ihr Arm ist 3,9 m lang, der Laden 9 m tief – drinnen steckte sie in der Rückwand, und das Bild war braun. Im Laden rückt sie auf 1,75 m auf und tiefer, und der seitliche Versatz zur Flussmitte fällt weg: Es gibt dort keine, und der Händler stand dadurch am Bildrand statt vor einem.
 
-**Wo man was tut:** Am Tresen erscheint der Knopf für den Outfitter, am Gasthaus einer fürs Tagebuch, am Brett einer für die Revierliste. Die Straße nach Süden führt wieder hinaus – und dort fragt ein Zettel, wohin: jede Strecke, für die man eine Karte hat.
+**Wo man was tut:** Am Tresen im Laden erscheint der Knopf für den Outfitter, am Tresen in der Gaststube einer für Opas Seiten, am Brett am Platz einer für die Talstraße. Die Straße nach Süden führt wieder hinaus – und zwar ans eigene Wasser; wohin es sonst gehen soll, sagt man vorher am Brett.
 
 ### Das Tal, Stufe fuer Stufe
 
@@ -841,7 +841,7 @@ Die Richtung war: weniger Menue, mehr Weg. Man soll nicht aus einer Liste ein Re
 | **1** | Der Weg zum Wasser | **steht** — Parkplatz an der Strasse, Pfad ans Ufer, Zaun mit Durchlass, Bruecke |
 | **2** | Das Auto faehrt | **steht** — Lenkung, Beschleunigung, Gelaendeneigung, Ein- und Aussteigen |
 | **4** | Der Ort am Talausgang | **steht** — Strasse, Platz, Haeuser, zwei davon begehbar, Angelkarte und Geraet kosten Geld |
-| **3** | Das Tal ist bewohnt | **offen** — ausser einem selbst bewegt sich draussen niemand: keine anderen Angler an der Strecke, kein zweites Fahrzeug auf der Strasse, niemand auf der Wiese. Das Dorf hat zwei Figuren, das Tal keine. |
+| **3** | Das Dorf ist bewohnt | **steht** — zwei Leute gehen ihre Wege ueber Platz und Strasse, einer liest am Brett, drei Gaeste sitzen in der Gaststube. An der Strecke bleibt es bewusst still: Das Wasser gehoert dem Spieler. |
 | **5** | Die Zeit laeuft ueber den Tag hinaus | **offen** — bisher endet alles mit dem Abend. Im Gasthaus uebernachten, am naechsten Morgen anderes Wetter, Bedingungen, die sich ueber Tage drehen statt ueber Stunden. Der Gastraum steht jetzt dafuer bereit; das Bett fehlt. |
 
 Kleiner, aber offen: Die drei uebrigen Haeuser am Platz sind Kulisse. Das obere Stockwerk des Gasthauses ist von aussen zu sehen und von innen nicht zu erreichen. Und die Fensterscheiben sind dunkle Flaechen ohne Spiegelung — von aussen sieht ein Fenster darum aus wie ein Loch.
@@ -879,6 +879,33 @@ Jetzt gilt: **Ist die Rute weggepackt, führt `poseAngler` die Arme, und `setRig
 Sie hängen dann und schwingen **gegengleich zum Bein derselben Seite** — rechter Arm vor, wenn das rechte Bein hinten ist. Das ist keine Schätzung: Gemessen über 40 Bilder beträgt die Korrelation zwischen rechter Hand und rechtem Fuß **−0,90**, die Hand legt dabei 55 cm zurück. Der Ausschlag hängt am selben Maß `A` wie die Beine, also steht auch der Arm still, wenn der Angler steht.
 
 **Mit Rute in der Hand schwingt die freie Hand leicht mit** — 12 cm statt 55 —, aber nur, solange sie nichts zu tun hat. Führt sie die Schnur oder drillt sie einen Fisch, bleibt sie, wo sie hingehört. Die Rutenhand rührt sich ohnehin nicht vom Griff: gemessener Abstand zum Griffstück über 40 Bilder 0,125 bis 0,128 m.
+
+#### Acht Leute statt zwei
+
+Das Tal hatte zwei Menschen, und beide standen hinter einem Tresen. Das fiel nicht auf, solange man durchgefahren ist — und sofort, als man zum ersten Mal auf dem Platz stand. Ein Dorf, auf dessen Straße sich nichts rührt, ist eine Kulisse mit Türen.
+
+**An der Strecke bleibt es still.** Das war die erste Entscheidung und sie fiel gegen das Naheliegende: Fremde Angler am Wasser wären die auffälligere Änderung gewesen. Aber das Wasser ist das, was der Spieler für sich hat; wer dort Gesellschaft bekommt, bekommt Konkurrenz, und darum ging es nicht. Belebt wird das Dorf.
+
+Jetzt gehen zwei ihre Wege — einer über den Platz an beiden Türen vorbei, einer die Durchgangsstraße hinunter —, einer steht am Brett und liest, und in der Gaststube sitzen drei Gäste an den Tischen.
+
+**Es ist dieselbe Figur wie der Angler**, geklont wie der Händler. Was ihr fehlte, war ein Weg und ein Schritt. Beides steht in `ORT`: `LEUTE` hält die Wege in Ortskoordinaten, `gaeste` die Plätze an den Tischen — in denselben örtlichen Koordinaten wie die Möbel, also sitzt niemand dort, wo keine Bank steht.
+
+**Die Wege laufen im Kreis**, der letzte Punkt ist der erste. Ein Weg, der endet, zwingt die Figur zum Umdrehen, und eine Figur, die auf der Stelle kehrtmacht, sieht aus wie ein Fehler statt wie ein Spaziergang. An den Ecken dreht sie weich ein, aus demselben Grund.
+
+**Wer dem Spieler in die Quere kommt, bleibt stehen.** Gemessen: Ausschlag 1,00 auf dem Weg, **0,002** mit dem Spieler davor, 0,000 m Weg in 1,2 Sekunden, und wieder 1,00, sobald er weggeht. Anhalten ist hier besser als eine Kollision — eine Figur, die einem die Gasse versperrt, ärgert mehr als eine, durch die man im Notfall hindurchgeht.
+
+**Das Vorzeichen des Armschwungs war nicht zu erschließen.** Das rechte Bein läuft auf `ph + π`, der rechte Arm also scheinbar auf `ph` — gemessen kam dabei eine Korrelation von **+0,89** heraus: Arm und Bein schwangen gleichsinnig, der Gang sah aus wie Marschieren. Umgedreht ergibt sich **−0,89**, Fußweg 0,68 m, Handweg 0,32 m. Dieselbe Messung wie beim Spieler, und dasselbe Ergebnis.
+
+**Ein Fehler fiel dabei nebenbei heraus.** Die Arme werden auf eine Richtung gezielt, und `boneAim` schreibt unterwegs in denselben Streuvektor `_v2`, in dem der Händler seine Blickrichtung hielt. Sein linker Arm klappte also herunter — und zielte dabei die Variable um, aus der danach sein rechter gerechnet wurde. Der rechte Arm zeigte seither dorthin, wo zuletzt der linke Unterarm hingezeigt hatte. Jetzt rettet `armeRunter` die Richtung in eigene Vektoren.
+
+**Was es kostet:** acht Figuren, 57 000 Dreiecke. Gemessen mit `render()` + `gl.finish()`, vierzigmal, Median — einmal mit und einmal ohne die Figuren, im selben Bild:
+
+| | ohne | mit |
+|---|---|---|
+| Gaststube (drei Gäste und der Wirt im Bild) | 1,5 ms | 2,2 ms |
+| Dorfplatz | 1,4 ms | 1,4 ms |
+
+Auf dem Platz ist es nicht zu messen, in der Gaststube kostet es ein gutes halbes Bild von sechzehn. Das Rauschen der Messung liegt bei etwa ±0,3 ms.
 
 #### Der Flächen-Scanner
 
@@ -952,6 +979,34 @@ Perlen, Vorfächer und Indikatoren hingen bisher allein an der Stufe: hoch genug
 **Alte Spielstände** rechnen ihre Kasse nach: für jede schon erledigte Aufgabe der Lohn, abzüglich der Karten, die sie dafür ohnehin schon haben. Gerät, das sie bisher frei wählen konnten, müssen sie allerdings einmal kaufen – das ist der Preis dafür, dass Geld jetzt etwas heißt.
 
 Nachgemessen mit dem Durchspiel-Bot (20 Läufe), der die Fahrt zum Outfitter an der richtigen Stelle mitspielt und die Karte bezahlt: 0 Fehler, 20 von 20 spielen alles durch, **18 Angelkarten je Lauf** – genau eine je Streckenwechsel –, 59 Aufgaben, 21 Seiten, keine fehlende.
+
+### Eine Tür, nicht zwei
+
+Das Dorf, der Wagen, die Talstraße, der Laden mit der Angelkarte: ein Weg, über mehrere Abende gebaut, und er war die ganze Zeit **optional**. Denn im Tagebuch stand bei jedem freigefischten Revier ein Knopf „Hier fischen", und ein Tipp darauf setzte einen hin — jederzeit, von überall, in 600 ms Ladeschirm.
+
+Zwei Wege zum selben Ziel sind kein Komfort. Der kürzere gewinnt immer, und der längere ist damit nicht etwa eine Alternative, sondern Kulisse: etwas, das man sich ansieht, wenn man gerade Lust hat, und nie wieder. Dafür war er zu teuer.
+
+Jetzt gilt eine Regel: **Das Tagebuch sagt, was zu tun ist. Das Brett sagt, wohin es geht.**
+
+| | vorher | jetzt |
+|---|---|---|
+| Tagebuch, Reviere & Aufgaben | 18 Karten, je ein Reiseknopf | dieselben Karten, **kein** Reiseknopf — „Du bist hier" / „Karte gelöst" |
+| Tagebuchseite nach dem Freischalten | „Zum Revier wandern" / „Staffel beginnen" | „Weiter" |
+| Brett am Dorfplatz | öffnete dasselbe Tagebuch wie der Knopf oben rechts | **die Talstraße**: wohin die Straße führt |
+| Ortsausgang, in der Fahrt | Fenster „Wohin?", Wagen rollt dafür zurück | kein Fenster — die Straße nach Süden führt ans eigene Wasser |
+| Gaststube | dasselbe Tagebuch, Reiterkarte „Reviere" | Opas Seiten |
+
+**Das Brett ist ein Wegweiser, keine Liste.** Beim ersten Versuch standen alle achtzehn Strecken darauf, fünfzehn davon mit „Erfülle alle Aufgaben in …" — das ist die Aufgabenliste aus dem Tagebuch an der falschen Stelle, und sie hat die drei erreichbaren Ziele darin begraben. Jetzt stehen da: die Strecken mit Karte, die eine dahinter mit ihrem Grund, und eine Zeile „Weiter talauswärts liegen noch 15 Strecken."
+
+**Am Ortsausgang fällt keine Entscheidung mehr.** Dort sprang ein Fenster auf, mitten in der Fahrt — an einer Stelle, an der nichts steht —, und der Wagen musste dafür sogar fünf Meter zurückrollen, damit es sich nicht sofort wieder öffnete. Gewählt wird am Brett; wer einfach nach Süden fährt, fährt heim.
+
+### Was im Dorf gesagt wird, wenn es nicht weitergeht
+
+Die Meldungen beim Anstoßen kannten nur den Fluss: `Z_MIN`, `Z_MAX`, `Z_RAND`, Wassertiefe, Abstand zur Flussmitte. Im Dorf fiel diese Kette bis zum letzten Zweig durch, und wer gegen die Ladenwand lief, bekam zu lesen: **„Weiter weg vom Wasser kommst du nicht an die Fische."** Eine falsche Auskunft ist schlimmer als gar keine — man sucht dann nach einem Wasser, das nie gemeint war.
+
+Im Ort gibt es jetzt zwei Sätze, und **welcher kommt, entscheidet dieselbe Bedingung, die eben nein gesagt hat**, nicht ein zweites Maß. Der erste Versuch fragte den Hausabstand noch einmal ab; weil der Angler einen halben Meter vor der Wand stehen bleibt, lag der Prüfpunkt knapp davor, und an der Ladenwand stand „Aus dem Ort hinaus …". Geprüft über sechs Stellen — Ladenwand, Ortsausgang, Nordrand, Kreisrand, mitten in der Gaststube, am Brett — stimmt jetzt jeder.
+
+Und zu Fuß endet der Ort dort, wo ihn die Straße verlässt. Vorher lief man 26 Meter über den Ortsausgang hinaus in leere Wiese und stieß dort lautlos an einen Kreis, den niemand sehen kann.
 
 ### Wann man den Weg geht
 

@@ -125,9 +125,9 @@ function loadTick() {   // jedes Bild: Fortschritt nachfuehren und ausblenden, s
   if (ready) { Load.on = false; const e = $('loader'); e.classList.add('out'); setTimeout(() => { if (!Load.on) e.classList.add('hidden'); }, 600); }
 }
 // Revierwechsel hinter dem Ladebildschirm: erst einblenden, dann die Strecke bauen (das Bauen haelt das Bild kurz an)
-function travel(i, fn) {
+function travel(i, fn, txt) {
   const rv = REVIERE[i];
-  showLoader(T(SEASONS[rv.season - 1]), rv.name, rv.sub, T('Unterwegs zum Revier …'));
+  showLoader(T(SEASONS[rv.season - 1]), rv.name, rv.sub, txt || T('Unterwegs zum Revier …'));
   Load.hold = true;
   setTimeout(() => { fn(); Load.hold = false; Load.frames = 0; }, 600);
 }
@@ -1601,10 +1601,24 @@ function updateMove(dt) {
   else if (Math.abs(mz) > 0.05 && ok(S.px, S.pz + mz * sp)) S.pz += mz * sp;
   else if (moveMsgT <= 0) {
     moveMsgT = 3;
-    const tx = S.px + mx * 0.4, tz = S.pz + mz * 0.4, d = river.depthAt(tx, tz);
-    toast(tz < Z_MIN ? T('Hier endet die Strecke. Oben kannst du sie von vorn beginnen.')
-      : tz > Z_RAND ? T('Hier endet das Revier. Weiter ins Tal geht es noch nicht.')
-      : tz > Z_MAX ? T('Unterhalb der Strecke führen nur Pfad und Straße. Bleib auf dem Weg.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
+    const tx = S.px + mx * 0.4, tz = S.pz + mz * 0.4;
+    // Im Dorf standen bisher dieselben Saetze wie am Fluss. Wer gegen eine Hauswand
+    // lief, bekam "Weiter weg vom Wasser kommst du nicht an die Fische" zu lesen: Die
+    // Kette kennt nur Z_MIN, Z_MAX und Z_RAND, und im Ort fiel sie bis zum letzten
+    // Zweig durch. Eine falsche Auskunft ist schlimmer als gar keine - man sucht dann
+    // nach einem Wasser, das gar nicht gemeint war.
+    // Welcher der beiden Saetze stimmt, entscheidet dieselbe Bedingung, die eben nein
+    // gesagt hat - nicht ein zweites Mass. Der erste Versuch fragte hausD noch einmal
+    // ab, und weil der Spieler einen halben Meter vor der Wand stehen bleibt, lag der
+    // Pruefpunkt knapp davor: An der Ladenwand stand dann "Aus dem Ort hinaus ...".
+    if (imOrt) toast(tz <= ORT.aus - 1 || tz >= ORT.ein.z + 10 || Math.hypot(tx, tz) >= 72
+      ? T('Aus dem Ort hinaus führt nur die Talstraße – und die fährt man.')
+      : T('Da ist eine Wand. Die Tür liegt an der Vorderseite.'));
+    else { const d = river.depthAt(tx, tz);
+      toast(tz < Z_MIN ? T('Hier endet die Strecke. Oben kannst du sie von vorn beginnen.')
+        : tz > Z_RAND ? T('Hier endet das Revier. Weiter hinunter geht es mit dem Wagen.')
+        : tz > Z_MAX ? T('Unterhalb der Strecke führen nur Pfad und Straße. Bleib auf dem Weg.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
+    }
   }
   if (ox === S.px && oz === S.pz) return;
   S.walk = f; S.moveDir = Math.atan2(-(S.px - ox), -(S.pz - oz));
@@ -1745,19 +1759,40 @@ function karteLoesen() {
     <button class="ghost" data-act="close">${T('Noch hierbleiben')}</button>`);
 }
 
-// Am Ortsausgang: Wohin? Nur, was eine Karte hat - und das Revier, in dem man gerade
-// war, steht oben. Gefahren wird dann, nicht gelaufen.
-function showFahrtZiel() {
-  let h = `<h2>${T('Wohin?')}</h2><p class="small">${T('Die Talstraße führt zu jeder Strecke, für die du eine Karte hast.')}</p>`;
+// ---------- Das Brett am Platz ----------
+// Es gibt genau eine Stelle, an der man das Revier wechselt, und das ist dieses Brett.
+//
+// Vorher ging es ueberall und jederzeit: Im Tagebuch stand bei jedem freigefischten
+// Revier ein Knopf "Hier fischen", und ein Tipp darauf setzte einen hin. Damit war
+// alles, was darunter liegt - der Wagen, die Talstrasse, das Dorf, der Laden -, nur
+// noch Beiwerk, an dem man vorbeikam, wenn man Lust hatte. Zwei Wege zum selben Ziel
+// sind kein Komfort; der laengere ist damit entwertet, und gebaut war er umsonst.
+//
+// Jetzt zeigt das Tagebuch, was zu tun ist, und das Brett, wohin es geht.
+function showBrett() {
+  let h = `<h2>${T('Die Talstraße')}</h2><p class="small">${T('Von hier führt die Straße zu jeder Strecke, für die du eine Karte hast. Nach Süden geht es zurück ans eigene Wasser.')}</p>`;
+  // Ein Wegweiser nennt die Orte, zu denen die Strasse fuehrt, und den naechsten
+  // dahinter. Beim ersten Versuch standen alle achtzehn Strecken da, fuenfzehn davon
+  // mit "Erfuelle alle Aufgaben in ..." - das ist die Aufgabenliste aus dem Tagebuch,
+  // nur an der falschen Stelle, und sie hat die drei Ziele darin begraben.
+  const frei = Math.min(save.unlocked, REVIERE.length);
   let st = 0;
-  for (let i = 0; i < Math.min(save.unlocked, REVIERE.length); i++) {
+  for (let i = 0; i < frei; i++) {
     const rv = REVIERE[i];
     if (rv.season !== st) { st = rv.season; h += `<h3 class="season">${T(SEASONS[st - 1])}</h3>`; }
-    h += `<button class="ghost" data-act="goto" data-i="${i}">${rv.name}<span class="small"> · ${rv.sub}</span></button>`;
+    h += i === save.revier
+      ? `<div class="card"><div class="row"><div><b>${rv.name}</b><div class="small">${rv.sub}</div></div><span class="chip">${T('Du bist hier')}</span></div></div>`
+      : `<button class="ghost" data-act="goto" data-i="${i}">${rv.name}<span class="small"> · ${rv.sub}</span></button>`;
   }
-  h += `<button class="ghost" data-act="close">${T('Doch nicht – zurück in den Ort')}</button>`;
+  if (frei < REVIERE.length) h += `<div class="card locked"><div class="row"><div><b>🔒 ${REVIERE[frei].name}</b><div class="small">${sperrText(frei)}</div></div></div></div>`;
+  if (frei + 1 < REVIERE.length) h += `<p class="small">${T('Weiter talauswärts liegen noch {0} Strecken.', REVIERE.length - frei - 1)}</p>`;
+  h += `<button class="ghost" data-act="close">${T('Zurück')}</button>`;
   openModal(h);
 }
+// Warum ein Revier noch zu ist: entweder fehlt die Leistung, oder nur die Karte.
+const sperrText = i => i < (save.frei || save.unlocked)
+  ? T('Freigefischt – die Angelkarte holst du beim Outfitter im Ort.')
+  : T('Erfülle alle Aufgaben in „{0}".', REVIERE[i - 1].name);
 
 function enterOrt(imAuto) {
   imOrt = true;
@@ -1783,11 +1818,12 @@ function enterOrt(imAuto) {
   world.camX = S.px; world.camZ = S.pz;
   sfx.setRiver(0, cond.light.id);
   restTip(); updateHUD(); updateTip(); updateGauges();
-  toast(karteOffen() ? T('Im Ort. Der Outfitter hat eine Karte für dich.') : T('Im Ort. Zum Weiterfahren: die Straße nach Süden.'), 5000);
+  toast(karteOffen() ? T('Im Ort. Der Outfitter hat eine Karte für dich.') : T('Im Ort. Am Brett auf dem Platz steht, wohin die Talstraße führt.'), 5000);
 }
 
 // Wo man im Ort gehen darf: auf Strasse und Platz, aber nicht durch Waende.
-const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && river.innenFrei(x, z) && Math.hypot(x, z) < 72;
+const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && river.innenFrei(x, z) && Math.hypot(x, z) < 72
+  && z > ORT.aus - 1 && z < ORT.ein.z + 10;   // zu Fuss endet der Ort dort, wo ihn die Strasse verlaesst
 const ortFahrbar = (x, z) => river.strasseY(x, z) != null && river.hausD(x, z) > 2.4 && z > ORT.aus - 2 && z < 58;
 
 // ---------- Das Auto ----------
@@ -1890,10 +1926,17 @@ function updateFahrt(dt) {
     setTimeout(() => { enterOrt(true); Load.hold = false; Load.frames = 0; }, 600);
     return;
   }
-  // Am Ortsausgang fragt der Zettel, wohin. Dabei rollt der Wagen ein Stueck zurueck in
-  // den Ort: Sonst steht er beim Schliessen des Zettels wieder in derselben Stelle, der
-  // Zettel geht sofort erneut auf, und man kommt weder weiter noch heraus.
-  if (imOrt && a.z < ORT.aus + 1.5 && !modalOpen()) { a.v = 0; a.z = ORT.aus + 5; showFahrtZiel(); return; }
+  // Am Ortsausgang faellt keine Entscheidung mehr. Vorher sprang dort ein Fenster auf,
+  // mitten in der Fahrt, und man musste waehlen, bevor es weiterging - ein Halt an einer
+  // Stelle, an der nichts steht, und der Wagen musste dafuer sogar ein Stueck zurueck
+  // rollen, damit das Fenster nicht sofort wieder aufging. Gewaehlt wird am Brett auf
+  // dem Platz; die Strasse nach Sueden fuehrt zurueck ans eigene Wasser.
+  if (imOrt && a.z < ORT.aus + 1.5 && !Load.hold) {
+    a.v = 0;
+    const i = save.revier;
+    travel(i, () => { enterRevier(i); toast(REVIERE[i].name + ' – ' + REVIERE[i].sub); }, T('Zurück ans Wasser …'));
+    return;
+  }
 
   const g = world.autoGrp; if (!g) return;
   g.position.set(a.x, fahrY(a.x, a.z), a.z);
@@ -2003,8 +2046,8 @@ function showPage(key, fresh) {
   const idx = REVIERE.findIndex(r => r.id === key);
   let h = `<article class="paper"><div class="date">${p.date}</div><h2>${p.title}</h2>${p.text.map(t => `<p>${t}</p>`).join('')}</article>`;
   const nextS = key === 'ende' ? REVIERE.findIndex(r => r.season === 2) : -1;
-  if (fresh && nextS > 0 && save.unlocked > nextS) h += `<div class="lvl">${T('Neue Staffel freigeschaltet:')} ${T(SEASONS[1])}<br>${T('Neu im Rig: Indikator-Rute und Trockenfliegen-Rute.')}</div><button class="primary" data-act="goto" data-i="${nextS}" data-p="1">${T('Staffel beginnen')}</button><button class="ghost" data-act="close">${T('Hier weiterfischen')}</button>`;
-  else if (fresh && idx > 0) h += `<div class="lvl">${idx > 0 && REVIERE[idx].season !== REVIERE[idx - 1].season ? T('Neue Staffel freigeschaltet:') + ' ' + T(SEASONS[REVIERE[idx].season - 1]) + '<br>' + (REVIERE[idx].season === 2 ? T('Neu im Rig: Indikator-Rute und Trockenfliegen-Rute.') + '<br>' : '') : ''}${T('Neues Revier freigeschaltet:')} ${REVIERE[idx].name}</div><button class="primary" data-act="goto" data-i="${idx}">${T('Zum Revier wandern')}</button><button class="ghost" data-act="close">${T('Hier weiterfischen')}</button>`;
+  if (fresh && nextS > 0 && save.unlocked > nextS) h += `<div class="lvl">${T('Neue Staffel freigeschaltet:')} ${T(SEASONS[1])}<br>${T('Neu im Rig: Indikator-Rute und Trockenfliegen-Rute.')}</div><button class="primary" data-act="close">${T('Weiter')}</button>`;
+  else if (fresh && idx > 0) h += `<div class="lvl">${idx > 0 && REVIERE[idx].season !== REVIERE[idx - 1].season ? T('Neue Staffel freigeschaltet:') + ' ' + T(SEASONS[REVIERE[idx].season - 1]) + '<br>' + (REVIERE[idx].season === 2 ? T('Neu im Rig: Indikator-Rute und Trockenfliegen-Rute.') + '<br>' : '') : ''}${T('Neues Revier freigeschaltet:')} ${REVIERE[idx].name}</div><button class="primary" data-act="close">${T('Weiter')}</button>`;
   else h += `<button class="primary" data-act="close">${key === 'intro' && fresh ? T('Ans Wasser') : T('Schließen')}</button>`;
   openModal(h);
 }
@@ -2018,9 +2061,10 @@ function showJournal(tab = 'rev') {
       const locked = i >= save.unlocked, here = i === save.revier;
       if (i === 0 || rv.season !== REVIERE[i - 1].season) h += `<h3 class="season">${T(SEASONS[rv.season - 1])}</h3>`;
       h += `<div class="card ${locked ? 'locked' : ''}"><div class="row"><div><b>${locked ? '🔒 ' : ''}${rv.name}</b><div class="small">${rv.sub}</div></div>`;
-      if (!locked) h += here ? `<span class="chip">${T('Du bist hier')}</span>` : `<button class="mini" data-act="goto" data-i="${i}">${T('Hier fischen')}</button>`;
+      // Kein Reiseknopf mehr: Das Tagebuch sagt, was zu tun ist, nicht, wo man gleich steht.
+      if (!locked) h += `<span class="chip">${T(here ? 'Du bist hier' : 'Karte gelöst')}</span>`;
       h += `</div>`;
-      if (locked) h += `<div class="small">${i === save.frei ? T('Erfülle alle Aufgaben in „{0}".', REVIERE[i - 1].name) : T('Freigefischt – die Angelkarte holst du beim Outfitter im Ort.')}</div>`;
+      if (locked) h += `<div class="small">${sperrText(i)}</div>`;
       else h += `<ul class="quests">${rv.quests.map(q => `<li class="${save.quests[q.id] ? 'ok' : ''}">${save.quests[q.id] ? '✓' : '○'} ${q.text}</li>`).join('')}</ul>`;
       h += `</div>`;
     });
@@ -2377,8 +2421,10 @@ $('btnOrt').addEventListener('click', () => {
   sfx.start();
   const z = ortZiel();
   if (z === 'laden') showLaden();
-  else if (z === 'gasthaus') showJournal();
-  else if (z === 'brett') showJournal('rev');
+  // In der Gaststube setzt man sich hin und liest - nicht dieselbe Revierliste wie am
+  // Brett dreissig Schritte weiter, sondern Opas Seiten.
+  else if (z === 'gasthaus') showJournal('pages');
+  else if (z === 'brett') showBrett();
 });
 // Aussteigen haelt an, statt es zu verweigern. Vorher kam "Erst anhalten", und weil der
 // Wagen nur ausrollt - fuenf Sekunden von voller Fahrt -, drueckte man drei-, viermal
@@ -2648,7 +2694,7 @@ function updateGauges() {
     { const oz = ortZiel(), ob = $('btnOrt'), zeigO = !!oz && !modalOpen();
       ob.classList.toggle('hidden', !zeigO);
       if (zeigO) {
-        const lb = oz === 'laden' ? (karteOffen() && kasse() >= kartePreis() ? T('Angelkarte') : T('Outfitter')) : oz === 'gasthaus' ? T('Gasthaus') : T('Reviere');
+        const lb = oz === 'laden' ? (karteOffen() && kasse() >= kartePreis() ? T('Angelkarte') : T('Outfitter')) : oz === 'gasthaus' ? T('Gasthaus') : T('Talstraße');
         const sm = ob.querySelector('small'); if (sm.textContent !== lb) sm.textContent = lb;
         const zc = oz === 'laden' ? (karteOffen() && kasse() >= kartePreis() ? '🎫' : '🪝') : oz === 'gasthaus' ? '🍲' : '🗺';
         if (ob.firstChild.nodeValue !== zc) ob.firstChild.nodeValue = zc;
