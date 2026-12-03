@@ -1617,7 +1617,7 @@ function updateMove(dt) {
     else { const d = river.depthAt(tx, tz);
       toast(tz < Z_MIN ? T('Hier endet die Strecke. Oben kannst du sie von vorn beginnen.')
         : tz > Z_RAND ? T('Hier endet das Revier. Weiter hinunter geht es mit dem Wagen.')
-        : tz > Z_MAX ? T('Unterhalb der Strecke führen nur Pfad und Straße. Bleib auf dem Weg.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
+        : tz > Z_MAX ? T('Hier unten wird nicht gewatet. Die Strecke liegt flussaufwärts – dem Pfad nach.') : d > 1 ? T('Zu tief zum Waten.') : Math.abs(river.off(tx, tz)) > river.halfW ? T('Weiter weg vom Wasser kommst du nicht an die Fische.') : T('Da liegt ein Fels im Weg.'));
     }
   }
   if (ox === S.px && oz === S.pz) return;
