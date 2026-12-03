@@ -2,10 +2,10 @@
 (async () => {
   Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {};
   const D = await import('/js/data.js');
-  const nm = window.__nm, { FLIES, BEADS, TIPPETS, REVIERE, PAGES, MAX_LEVEL, KARTE_PREIS } = D;
+  const nm = window.__nm, { FLIES, BEADS, TIPPETS, REVIERE, PAGES, MAX_LEVEL, KARTE_PREIS, PREIS, MATERIAL_PACK, MATERIAL_PREIS } = D;
   const RUNS = window.__simRuns || 8, BLIND = !!window.__simBlind;
   const fresh = () => ({ level: 1, xp: 0, material: 4, flies: { pt: 4, walt: 4 }, sel: { fly: 'pt', dry: 'adams', bead: 3.0, tippet: 0.14 }, rig: { mode: 'euro', ind: 'nz', depth: 1.0 },
-    unlocked: 1, frei: 1, geld: 0, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 4, set: { help: true, vib: false, sound: false, vol: 0, assist: true, gfx: true, clear: false }, total: 0, started: true });
+    unlocked: 1, frei: 1, geld: 0, kauf: {}, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 4, set: { help: true, vib: false, sound: false, vol: 0, assist: true, gfx: true, clear: false }, total: 0, started: true });
   // welcher Fisch bringt welche Aufgabe voran
   const P = {
     r1: f => f.lie.rock, r2: f => f.species === 'regenbogen' && f.len >= 36, b1: f => f.lie.type === 'Gumpen', q3: f => f.lie.type === 'Gumpen',
@@ -55,8 +55,16 @@
         let bead = 3.0, tip = 0.14;
         for (const q of open) { const g = GEAR[q]; if (!g) continue;
           const item = g[0] === 'bead' ? BEADS.find(b => b.mm === g[1]) : TIPPETS.find(t => t.d === g[1]);
-          if (s.level >= item.level) { if (g[0] === 'bead') bead = g[1]; else tip = g[1]; }
-          else { const b = rec.blocked[q] || (rec.blocked[q] = { need: item.level, at: s.level, fish: 0 }); b.fish++; } }
+          if (s.level < item.level) { const b = rec.blocked[q] || (rec.blocked[q] = { need: item.level, at: s.level, fish: 0 }); b.fish++; continue; }
+          // Geraet, das Geld kostet, muss der Bot erst kaufen - sonst beweist der Lauf
+          // nichts ueber die Preise. Reicht es nicht, wird die Aufgabe eben spaeter
+          // geloest; bleibt sie liegen, faellt es am Ende an den 19 Revieren auf.
+          const preis = (PREIS[g[0]] || {})[g[1]] || 0, schl = g[0] + ':' + g[1];
+          if (preis && !s.kauf[schl]) {
+            if ((s.geld || 0) < preis) { rec.notes.push('kein Geld fuer ' + schl + ' (' + preis + ', Kasse ' + Math.round(s.geld || 0) + ')'); continue; }
+            s.geld -= preis; s.kauf[schl] = true; (rec.gekauft = rec.gekauft || []).push(schl);
+          }
+          if (g[0] === 'bead') bead = g[1]; else tip = g[1]; }
         s.sel.bead = bead; s.sel.tippet = tip; s.rig.mode = 'euro';
         const have = FLIES.filter(f => !f.dry && s.level >= f.level);
         let cand = have;
@@ -90,7 +98,8 @@
         hide(); nm.S.mode = 'idle';
         for (const r of nm.respawn.splice(0)) nm.fish.push(nm.makeFish(r.lie));   // Standplatz wird neu besetzt (im Spiel nach 100 s)
         // gesperrtes Geraet montiert?
-        for (const [k, arr, key] of [['bead', BEADS, 'mm'], ['tippet', TIPPETS, 'd']]) { const it = arr.find(x => x[key] === s.sel[k]); if (!it || it.level > s.level) rec.notes.push('gesperrtes ' + k); }
+        for (const [k, arr, key] of [['bead', BEADS, 'mm'], ['tippet', TIPPETS, 'd']]) { const it = arr.find(x => x[key] === s.sel[k]); if (!it || it.level > s.level) rec.notes.push('gesperrtes ' + k);
+          else if (((PREIS[k] || {})[s.sel[k]] || 0) && !s.kauf[k + ':' + s.sel[k]]) rec.notes.push('ungekauftes ' + k); }
       }
       // Die Fahrt zum Outfitter: Was am Wasser verdient wurde (s.frei), wird im Ort zur
       // Angelkarte. Der Bot faehrt nicht, er loest sie hier - sonst stuende er nach dem

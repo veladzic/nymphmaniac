@@ -130,6 +130,19 @@ export const xpNeed = lvl => Math.min(160 + 60 * lvl, 640);
 export const AUFGABE_LOHN = 25;                                  // je erfuellter Aufgabe, mal Staffel
 export const KARTE_PREIS = { 1: 55, 2: 110, 3: 170, 4: 230 };    // je Staffel des neuen Reviers
 export const FOTO_LOHN = 1;                                      // je Punkt, den ein Bild besser ist als das zuletzt verkaufte
+
+// Geraet, das Geld kostet. Was hier nicht steht, gehoert von Anfang an dazu: die
+// 2,5er- und 3er-Perle, die 0,16er- und 0,14er-Spitze, Wolle und Klebeschaum. Mit dem
+// Anfangsgeraet kann man fischen; alles Weitere ist eine Entscheidung.
+//
+// Die Stufe bleibt, was sie war - sie sagt, ab wann man etwas ueberhaupt fuehren kann.
+// Der Preis sagt, ob man es sich gerade leisten will. Beides muss erfuellt sein.
+export const PREIS = {
+  bead: { 3.5: 30, 4: 55 },
+  tippet: { 0.12: 35, 0.1: 60, 0.18: 30 },
+  ind: { loon: 40, airlock: 60, oros: 80, thing: 100 },
+};
+export const MATERIAL_PACK = 10, MATERIAL_PREIS = 55;   // ein Paeckchen Bindematerial
 export const geld = n => Math.round(n) + ' €';
 
 export const CLARITY = ['glasklar', 'leicht angetrübt', 'trüb'];

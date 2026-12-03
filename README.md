@@ -813,9 +813,34 @@ Der Ort ist kein zwanzigstes Revier – es gibt kein Wasser, keine Fische, keine
 
 `makeOrt()` liefert deshalb ein Modell **mit derselben Form wie `makeRiver`**: `heightAt`, `depthAt`, `off`, `cx`, `halfW`, `lies`, `rocks`. Das Wasser ist null tief, der Fluss unendlich weit weg, die Standplatzliste leer. Damit stimmt alles übrige von selbst, und der Ort braucht genau drei Sonderfälle: wo man gehen darf, wo man fahren darf, und was der Knopf tut.
 
-**Was dort steht:** Angelladen, Gasthaus, Wohnhaus, Scheune. Jedes aus Quadern mit einem **Satteldach aus zwei geneigten Platten** – ein Flachdach wäre ein Karton. Putz trägt die Felstextur, Holz die Rinde, dazu Fenster je Stockwerk auf der Platzseite. Am Platz steht das **Revierbrett** mit kleinem Vordach, und ringsum 260 Fichten, damit das Dorf nicht im Nichts steht.
+**Was dort steht:** Angelladen, Gasthaus, zwei Wohnhäuser, Scheune. Ein Haus ist dabei **nicht ein Kasten mit Dach**: Es hat einen Sockel, der unten vorsteht, Fenster mit Laibung, Sprosse und Bank, einen Türrahmen mit Vordach, einen Dachüberstand und einen Schornstein. Erst diese Kanten machen aus einem Quader ein Gebäude – das Auge sucht sie, und wo sie fehlen, sieht es den Quader. Am Platz steht das **Revierbrett** mit kleinem Vordach, ringsum 260 Fichten.
 
-**Wo man was tut:** Steht man vor einer Tür oder dem Brett, erscheint ein Knopf, der weiß, wovor man steht – Angelkarte oder Laden beim Outfitter, Tagebuch beim Gasthaus, Revierliste am Brett. Die Straße nach Süden führt wieder hinaus: Wer dort hinausfährt, sucht sich ein Revier aus.
+#### In den Laden geht man hinein
+
+Der Angelladen ist das einzige Haus mit einem Innen. Er besteht darum nicht aus einem Block, sondern aus **vier Wänden mit einer Tür**: Dielenboden, Decke, Tresen quer im Raum, ein Regal mit Schachteln, eine Lampe darunter. Die Kollision kennt den Unterschied – durch eine Wand geht man nicht, durch die Tür schon, und über den Tresen auch nicht.
+
+**Dahinter steht der Outfitter, und er sieht aus wie du.** Es ist dieselbe Figur, dasselbe Hemd, derselbe Hut – das ist kein Sparen, sondern richtig: In so einem Tal sieht der hinter dem Tresen aus wie der davor. Technisch ist es ein Klon der geladenen Anglerfigur, mit zwei Eigenheiten:
+
+- **Die Ruhelage muss zurückgeholt werden.** Geklont wird die Figur mitten in ihrer Haltung; ohne das stünde der Händler genau so da, wie der Spieler im Augenblick des Klonens stand.
+- **Die Arme werden gezielt, nicht gedreht.** Der erste Versuch drehte sie um eine Weltachse – der Händler blieb in der T-Haltung stehen, weil die richtige Achse davon abhängt, wie die Figur steht. `boneAim` weiß das von selbst; es ist dieselbe Funktion, mit der auch der Spieler seine Arme führt.
+
+**Er schaut einen auch an.** Die erste Fassung drehte ihn um 180 Grad - gedacht als "er steht hinter dem Tresen, also andersherum". Er redete mit dem Regal. Gemessen statt geraten: Die Figur schaut in ihrer Gruppe nach +z, der Kunde steht bei groesserem z, also ist die Drehung des Ladens die richtige und sonst nichts. Geprueft wird es jetzt mit dem Skalarprodukt zwischen seiner Blickrichtung und der Richtung zum Spieler - es ist 1,00.
+
+**Und man steht auf den Dielen, nicht darin.** Der Laden hat einen Sockel: Drinnen liegt der Boden einen halben Meter ueber der Wiese. Das Gelaende wusste davon nichts und gab auch im Laden die Wiesenhoehe zurueck - man stand bis zu den Knien im Holz. Der Zuschlag gehoert aber *nicht* ins Gelaende: Aus `heightAt` wird die Bodenplatte gebaut und die Hoehe des Ladens selbst bestimmt, der Laden stuende damit einen halben Meter zu hoch und seine eigene Bodenplatte laege genau in den Dielen, Flaeche auf Flaeche. Er gehoert allein unter die Fuesse, und dort holt ihn `bodenPlus`. Vor der Tuer liegen zwei Stufen, deren Hoehen nicht geraten sind, sondern auf derselben Rampe liegen - sonst stuende man neben dem Stein in der Luft.
+
+**Die Kamera musste mit.** Ihr Arm ist 3,9 m lang, der Laden 9 m tief – drinnen steckte sie in der Rückwand, und das Bild war braun. Im Laden rückt sie auf 1,75 m auf und tiefer, und der seitliche Versatz zur Flussmitte fällt weg: Es gibt dort keine, und der Händler stand dadurch am Bildrand statt vor einem.
+
+**Wo man was tut:** Am Tresen erscheint der Knopf für den Outfitter, am Gasthaus einer fürs Tagebuch, am Brett einer für die Revierliste. Die Straße nach Süden führt wieder hinaus – und dort fragt ein Zettel, wohin: jede Strecke, für die man eine Karte hat.
+
+#### Die Kopfzeile und die Knöpfe gehören zum Ort
+
+Im Laden stand oben weiter **„Die Rausche · glasklar"** – der Name der Strecke und die Farbe eines Wassers, das dort nicht ist. Jetzt steht dort *Das Dorf*, und von den Bedingungen bleiben nur die, die es auch im Dorf gibt: Licht, Wind, Regen. Keine Wasserfarbe, keine Insektenprobe.
+
+Und die Knöpfe neben dem Stick hatten zwei Bauarten: Der Stein war ein Quadrat mit dem Wort unter dem Zeichen, Outfitter, Auto, Flinte und Zoom waren breite Pillen mit dem Wort daneben – sie hatten nur die Grundform geerbt, die eigene Regel gab es bloß für den Stein. Nebeneinander liest sich das wie zwei Spiele. Jetzt gilt eine Regel für alle sechs; 56 statt 54 Pixel, weil „Aussteigen" und „Angelkarte" sonst nicht unter das Zeichen passen (gemessen: 41 px in 52 px Innenbreite, nichts wird abgeschnitten).
+
+#### Man steigt nicht aus, man fährt
+
+Beim ersten Versuch stand man nach der Fahrt ins Dorf plötzlich neben dem Wagen auf der Dorfstraße, ohne ausgestiegen zu sein – als hätte einen jemand herausgehoben. Jetzt fährt man herein und wieder hinaus; der Wagen rollt mit 3,2 m/s in den Ort, und wer am Ortsausgang anhält, wählt sein Ziel, ohne die Tür zu öffnen. Am Steuer verschwindet auch die Montage aus dem Bild: Rute, Fliegenkästchen und Anhieb-Knopf hatten dort nichts verloren und blieben trotzdem stehen.
 
 #### Was die Karte kostet
 
@@ -833,13 +858,36 @@ Die Angelkarte wird bezahlt. Dazu gibt es Geld, und das hat genau **zwei Quellen
 
 Die Bilder sind das Taschengeld obendrauf und absichtlich **kein** Teil dieser Rechnung – sonst müsste man fotografieren, um weiterzukommen. Sie geben der Kamera dafür zum ersten Mal einen Zweck über das Album hinaus. Bezahlt wird dabei nach derselben Regel wie bei den Punkten: nur, was ein Bild besser ist als das zuletzt verkaufte. Sonst verkauft man hundertmal dasselbe Reh.
 
-**Alte Spielstände** rechnen ihre Kasse nach: für jede schon erledigte Aufgabe der Lohn, abzüglich der Karten, die sie dafür ohnehin schon haben.
+#### Das Gerät kostet auch
+
+Perlen, Vorfächer und Indikatoren hingen bisher allein an der Stufe: hoch genug, und man konnte sie wählen. Jetzt müssen sie auch gekauft werden – beim Outfitter, mit dem Geld, das man sich erfischt hat.
+
+**Die Stufe und der Preis sagen verschiedene Dinge.** Die Stufe sagt, ab wann man etwas überhaupt führen kann; der Preis, ob man es sich gerade leisten will. Beides muss erfüllt sein, und im Rig steht entsprechend entweder „ab Stufe 12" oder „beim Outfitter – 60 €".
+
+| | |
+|---|---|
+| Perle 3,5 / 4,0 mm | 30 / 55 € |
+| Vorfach 0,18 / 0,12 / 0,10 mm | 30 / 35 / 60 € |
+| Indikator Loon / Airlock / Oros / Thingamabobber | 40 / 60 / 80 / 100 € |
+| Bindematerial | 10 Stück für 55 € |
+
+**Das Anfangsgerät ist frei:** 2,5er- und 3er-Perle, 0,16er- und 0,14er-Spitze, Wolle und Klebeschaum. Damit kann man fischen. Alles Weitere ist eine Entscheidung – und das ist der Punkt: Vorher war das Rig eine Liste von Dingen, die irgendwann von selbst aufgingen.
+
+**Der Bot kauft jetzt mit.** Braucht eine Aufgabe eine 3,5er-Perle, legt er sie hin, wenn die Kasse reicht, und fischt sonst weiter und kommt später wieder. Gemessen über 20 Läufe: alle vier bezahlten Teile werden in **jedem** Lauf angeschafft, und 48-mal reichte es zunächst nicht – ohne dass ein einziger Lauf stecken blieb. Genau das soll Geld tun: aufhalten, nicht aussperren. Der Kassenstand nach einem Kartenkauf ist dadurch von 205 € im Mittel auf **85 €** gefallen, im schlechtesten Fall auf 10 €.
+
+**Alte Spielstände** rechnen ihre Kasse nach: für jede schon erledigte Aufgabe der Lohn, abzüglich der Karten, die sie dafür ohnehin schon haben. Gerät, das sie bisher frei wählen konnten, müssen sie allerdings einmal kaufen – das ist der Preis dafür, dass Geld jetzt etwas heißt.
 
 Nachgemessen mit dem Durchspiel-Bot (20 Läufe), der die Fahrt zum Outfitter an der richtigen Stelle mitspielt und die Karte bezahlt: 0 Fehler, 20 von 20 spielen alles durch, **18 Angelkarten je Lauf** – genau eine je Streckenwechsel –, 59 Aufgaben, 21 Seiten, keine fehlende.
 
 ### Wann man den Weg geht
 
 Nicht immer. Am Auto kommt an, wer ein Revier **neu betritt** – aus der Revierliste oder zu Spielbeginn. Wer die Strecke von vorn beginnt (`Zurück am Einstieg`) oder den Spielstand lädt, steht sofort am Wasser: Er war schon da, er geht den Weg nicht noch einmal. Für den ersten Besuch steht statt des Wurftipps ein anderer Satz da – ein Wurfhinweis nützt nichts, wenn man zwanzig Meter vom Wasser weg steht.
+
+### Gehen, waten, laufen
+
+Der Stick bewegte den Angler immer gleich schnell, egal wie weit man ihn schob – **langsames Waten war gar nicht möglich.** Das war mehr als ein fehlender Komfort: Der Scheuchradius hängt am Tempo (`1,5 + 1,3 × Tempo` im Wasser), die Regel stand also da und ließ sich nicht nutzen.
+
+Jetzt entscheidet **am Finger der Ausschlag des Sticks** (0,32 bis 1,0) und **an der Tastatur Shift und Strg**: Shift macht 1,65-mal so schnell, Strg 0,4-mal. Dazu ein Knopf neben dem Joystick, der zwischen *Gehen* und *Laufen* umschaltet – am Finger gibt es keine Umschalttaste. Dasselbe Tempo geht in die Schrittweite, in die Gehbewegung und in den Scheuchradius; wer sich anschleicht, wird dadurch wirklich leiser.
 
 ## Wie weit man ins Ufer darf
 

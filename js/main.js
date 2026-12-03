@@ -1,7 +1,7 @@
 // Nymphmaniac – Spiellogik: Wurf, Drift, Biss, Drill, Fortschritt, UI
 import { T, LANGS, getLang, setLang, loc } from './i18n.js';
 import { World } from './world.js';
-import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, AUFGABE_LOHN, KARTE_PREIS, FOTO_LOHN, geld, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P, REGEN_NAME, REGEN_GUSS, regenP, regenStaerke } from './data.js';
+import { SPECIES, FLIES, INSECTS, REVIERE, SEASONS, RIGS, INDICATORS, PAGES, BEADS, TIPPETS, LEVEL_UNLOCKS, MAX_LEVEL, xpNeed, CLARITY, LIGHTS, WINDS, UHR_TEMPO, AUFGABE_LOHN, KARTE_PREIS, FOTO_LOHN, geld, PREIS, MATERIAL_PACK, MATERIAL_PREIS, uhrText, lichtVonUhr, uhrFuerLicht, LICHT_W, BEDECKT_P, REGEN_NAME, REGEN_GUSS, regenP, regenStaerke } from './data.js';
 import { Net } from './net.js';
 import { LANE_X, Z_MIN, Z_MAX, Z_PARK, Z_RAND } from './river.js';
 import { ORT } from './ort.js';
@@ -25,7 +25,7 @@ const capF = s => s.charAt(0).toUpperCase() + s.slice(1);
 const KEY = 'nymphmaniac_v1';
 function newSave() {
   return { level: 1, xp: 0, material: 4, flies: { pt: 4, walt: 4 }, sel: { fly: 'pt', dry: 'adams', bead: 3.0, tippet: 0.14 }, rig: { mode: 'euro', ind: 'nz', depth: 1.0 },
-    unlocked: 1, frei: 1, geld: 0, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 0, set: { help: true, vib: true, sound: true, vol: 0.8, assist: true, castAid: false, ao: false, gq: 'auto', clear: false }, total: 0, started: false };
+    unlocked: 1, frei: 1, geld: 0, kauf: {}, revier: 0, quests: {}, log: {}, stats: {}, pages: ['intro'], v: 3, tut: 0, set: { help: true, vib: true, sound: true, vol: 0.8, assist: true, castAid: false, ao: false, gq: 'auto', clear: false }, total: 0, started: false };
 }
 let save;
 try { save = JSON.parse(localStorage.getItem(KEY)); } catch (e) { save = null; }
@@ -76,9 +76,9 @@ function seasonGift() {   // mit Staffel 2 liegen die ersten Trockenfliegen in d
 }
 function fixSel() {       // nichts montiert lassen, was (noch) gesperrt ist
   if (!rigOpen(save.rig.mode)) save.rig.mode = 'euro';
-  if (!curBead() || save.level < curBead().level) save.sel.bead = 3.0;
-  if (!curTippet() || save.level < curTippet().level) save.sel.tippet = 0.14;
-  if (save.level < curInd().level) save.rig.ind = 'nz';
+  if (!curBead() || sperrGrund('bead', curBead().mm, curBead().level)) save.sel.bead = 3.0;
+  if (!curTippet() || sperrGrund('tippet', curTippet().d, curTippet().level)) save.sel.tippet = 0.14;
+  if (sperrGrund('ind', curInd().id, curInd().level)) save.rig.ind = 'nz';
   for (const k of ['fly', 'dry']) { const f = FLIES.find(f => f.id === save.sel[k]); if (!f || save.level < f.level) save.sel[k] = k === 'dry' ? 'adams' : 'pt'; }
 }
 const rigTag = m => m === 'dry' ? 'Dry Rig' : m === 'indi' ? T('Indikator Rig') : 'Nymph Rig';
@@ -187,7 +187,10 @@ function rockR(k, ox, oz) {
   return k.prof[i % 32] * (1 - t) + k.prof[(i + 1) % 32] * t;
 }
 function applyRig() { gaugeLabels(); const f = curFly(), k = curInd(); world.setRigStyle(rigMode(), k.col, k.size); world.setFlyLook(f.col, isDry() ? f.col : f.bead, f.hot, f.id); }
-const groundY = () => 0.56 + (river ? clamp(river.heightAt(S.px, S.pz), -1.05, 1.9) : -0.56);   // 1,9 statt 1,2: der Kiesplatz liegt hoeher als jedes Ufer, auf das man bisher kam
+// bodenPlus kennt nur das Dorf: Im Angelladen liegt der Dielenboden einen halben Meter
+// ueber der Wiese, und ohne diesen Zuschlag stand man drinnen bis zu den Knien im Holz.
+// Ueberall sonst gibt es die Funktion nicht und das Gelaende bleibt das Gelaende.
+const groundY = () => 0.56 + (river ? clamp(river.heightAt(S.px, S.pz) + (river.bodenPlus ? river.bodenPlus(S.px, S.pz) : 0), -1.05, 1.9) : -0.56);   // 1,9 statt 1,2: der Kiesplatz liegt hoeher als jedes Ufer, auf das man bisher kam
 const onLand = (x = S.px, z = S.pz) => Math.abs(river.off(x, z)) >= river.halfW || river.depthAt(x, z) < 0.03;
 const hand = () => { const c = Math.cos(S.face), sn = Math.sin(S.face), lx = 0.2, lz = -0.4; return { x: S.px + lx * c + lz * sn, y: 0.8 + groundY(), z: S.pz - lx * sn + lz * c }; };
 function tip3() {
@@ -256,6 +259,7 @@ function enterRevier(i, keep, amWasser) {
   applyWind();
   applyRegen();
   world.setPolar(save.level >= 2);
+  world.setRute(true);   // wer ans Wasser kommt, hat sie wieder in der Hand
   // Man kommt nicht mehr im Wasser an, sondern am Auto. Der Weg hinunter gehoert zum
   // Revier: Bis man im Wasser steht, hat man gesehen, wie das Wetter ist, wo der Fluss
   // steht und ob jemand vor einem da war.
@@ -449,7 +453,7 @@ function setzLicht(id, sag) {
   sfx.setRiver(REVIERE[save.revier].speed, id);
   // Wird es Nacht, gehen die Kleinen runter: Oben soll nur noch stehen, was im Dunkeln jagt.
   if (id === 'nacht') for (const f of fish) if (f.rise && !darfSteigen(f)) { f.rise = false; f.riseT = 60 + Math.random() * 180; }
-  if (sag && vor !== id) toast(id === 'nacht' ? T('Es ist dunkel geworden. Den Biss siehst du jetzt nicht mehr – du hörst ihn.')
+  if (sag && vor !== id) wasserMeldung(id === 'nacht' ? T('Es ist dunkel geworden. Den Biss siehst du jetzt nicht mehr – du hörst ihn.')
     : vor === 'nacht' ? T('Es wird hell.') : T('Das Licht dreht: {0}.', T(cond.light.name)), id === 'nacht' ? 5200 : 3600);
   updateHUD();
   saveCond();
@@ -504,7 +508,7 @@ function tickRegen(dt) {
     if (cond.rNass > 22 && cond.clarity < 2) {
       cond.clarity++; cond.rNass = -1e9;
       world.setTruebung(cond.clarity);
-      toast(T('Der Fluss steigt und färbt sich. Was jetzt noch beißt, sieht die Nymphe erst kurz vorher.'), 5200);
+      wasserMeldung(T('Der Fluss steigt und färbt sich. Was jetzt noch beißt, sieht die Nymphe erst kurz vorher.'), 5200);
       updateHUD();
     }
   }
@@ -520,7 +524,7 @@ function tickRegen(dt) {
   }
   const nm = REGEN_NAME(cond.regen);
   if (nm !== regenZeigt) {
-    toast(nm === '' ? T('Der Regen hat aufgehört.')
+    wasserMeldung(nm === '' ? T('Der Regen hat aufgehört.')
       : regenZeigt === '' ? T('Es fängt an zu regnen. Der Fisch sieht dich jetzt schlechter – geh näher ran.')
       : nm === 'Wolkenbruch' ? T('Ein Wolkenbruch. Oben geht nichts mehr – unten umso mehr.')
       : cond.rZiel > cond.regen ? T('Der Regen wird stärker.') : T('Der Regen lässt nach.'),
@@ -545,7 +549,11 @@ function hatchArt() {
   return rest.length ? pick(rest) : null;
 }
 function applyHatch() {
-  const h = cond && cond.hatch, k = h && INSECTS[h.ins];
+  // Im Dorf gibt es keinen Schlupf. Der Haken muss hier sitzen und nicht beim Betreten
+  // des Ortes: updateHUD ruft diese Funktion staendig auf, und sie schaltete die
+  // Insektenwolke jedes Mal wieder ein - abends stand ein Schwarm Eintagsfliegen ueber
+  // dem Dorfplatz, obwohl dort kein Wasser ist.
+  const h = !imOrt && cond && cond.hatch, k = h && INSECTS[h.ins];
   world.setHatch(!!k, k && k.col, k && k.size);
   const el = $('rvHatch');
   if (el) { el.textContent = k ? '✦ ' + T('Schlupf: {0}', k.adult) : ''; el.classList.toggle('show', !!k); }
@@ -588,7 +596,7 @@ function endHatch() {
   toast(T('Der Schlupf ist vorbei – die Fische gehen wieder tiefer.'), 3600);
 }
 function updateHatch(dt) {
-  if (!cond) return;
+  if (!cond || imOrt) return;   // im Dorf schluepft nichts - er laeuft weiter, wenn man zurueckkommt
   if (cond.hatch) {
     // Nach dem Neuladen fehlt die Obergrenze: Gespeichert werden nur Art und Ende, die
     // Fische sind danach neu besetzt. Dann gilt, was gerade oben steht.
@@ -1527,18 +1535,44 @@ function landed(f) {
 }
 
 // ---------- Waten & Stein ----------
-const K = { up: 0, down: 0, left: 0, right: 0, tl: 0, tr: 0 };
-const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'tl', KeyE: 'tr' };
+const K = { up: 0, down: 0, left: 0, right: 0, tl: 0, tr: 0, fast: 0, slow: 0 };
+const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'tl', KeyE: 'tr', ShiftLeft: 'fast', ShiftRight: 'fast', ControlLeft: 'slow', ControlRight: 'slow' };
 let moveMsgT = 0;
+// Die Beschriftung des Sticks sagt, wie schnell man gerade geht. Mehr Rueckmeldung
+// braucht es nicht, und sie steht da, wo der Daumen ohnehin hinschaut.
+let joyWort = '';
+function joyLabel(tempo) {
+  const w = tempo == null ? (river && !imOrt ? 'waten' : 'gehen')
+    : tempo < 0.62 ? 'schleichen' : tempo > 1.15 ? 'laufen' : (imOrt || onLand()) ? 'gehen' : 'waten';
+  if (w === joyWort) return;
+  joyWort = w;
+  const el = $('joy').querySelector('small'); if (el) el.textContent = T(w);
+}
 function updateMove(dt) {
   moveMsgT -= dt;
   if (S.mode !== 'idle' || modalOpen()) return;
   let mx = S.joy.x + (K.right - K.left), mz = S.joy.z + (K.down - K.up);
   const ml = Math.hypot(mx, mz);
-  if (ml < 0.12) return;
+  if (ml < 0.12) { joyLabel(null); return; }
   if (ml > 1) { mx /= ml; mz /= ml; }
   { const c = Math.cos(S.yaw + S.yb), sn = Math.sin(S.yaw + S.yb), rx = mx * c + mz * sn; mz = -mx * sn + mz * c; mx = rx; }   // Stick relativ zur Blickrichtung
-  const f = Math.min(1, ml), sp = (onLand() ? 1.5 : 1.3 * (1 - 0.42 * Math.min(1, river.depthAt(S.px, S.pz)))) * dt;
+  // Tempo. Am Finger entscheidet der Ausschlag des Sticks, an der Tastatur Shift und
+  // Strg. Das ist keine Spielerei: Der Scheuchradius haengt daran, und langsames Waten
+  // war bisher gar nicht moeglich - der Stick lief immer auf volle Geschwindigkeit,
+  // egal wie weit man ihn schob.
+  // Der Stick allein macht das Tempo - vom Schleichen bis zum Laufen. Ein eigener
+  // Knopf dafuer war einer zu viel: Der Daumen liegt ohnehin auf dem Stick, und wie
+  // weit er ihn schiebt, ist genau die Frage, die beantwortet werden soll.
+  //
+  // Die Kurve hat einen Knick kurz vor dem Anschlag. Ohne ihn liegt das gewoehnliche
+  // Gehtempo irgendwo in der Mitte und laesst sich nicht halten; so hat man bis 0,85
+  // des Ausschlags das ganze Band vom Schleichen bis zum Gehen, und erst das letzte
+  // Stueck ist Laufen.
+  const tast = K.up || K.down || K.left || K.right;
+  const stick = ml < 0.85 ? 0.3 + (ml / 0.85) * 0.75 : 1.05 + ((ml - 0.85) / 0.15) * 0.6;
+  const tempo = clamp((tast ? 1 : stick) * (K.fast ? 1.65 : 1) * (K.slow ? 0.4 : 1), 0.25, 1.7);
+  S.tempo = tempo; joyLabel(tempo);
+  const f = Math.min(1, tempo), sp = (onLand() ? 1.5 : 1.3 * (1 - 0.42 * Math.min(1, river.depthAt(S.px, S.pz)))) * tempo * dt;
   const ok = (x, z) => {
     if (imOrt) return ortBegehbar(x, z);
     const d = river.depthAt(x, z);
@@ -1601,7 +1635,9 @@ const ortNah = (p, r = 3.6) => Math.hypot(S.px - p.x, S.pz - p.z) < r;
 // Was gerade in Reichweite ist: der Laden, das Gasthaus oder das Revierbrett.
 function ortZiel() {
   if (!imOrt || S.mode !== 'idle') return null;
-  for (const h of ORT.haeuser) if (h.tuer && ortNah(h.tuer)) return h.id === 'laden' ? 'laden' : 'gasthaus';
+  // Im Laden zaehlt der Tresen, draussen die Tuer.
+  if (river.imLaden(S.px, S.pz)) return ortNah(river.tresen(), 3.2) ? 'laden' : null;
+  for (const h of ORT.haeuser) if (h.tuer && ortNah(h.tuer)) return 'gasthaus';
   if (ortNah(ORT.brett, 4.0)) return 'brett';
   return null;
 }
@@ -1644,8 +1680,45 @@ function showLaden() {
       : `<p class="small">${T('Dafür reicht es noch nicht. Es fehlen {0}.', geld(pr - kasse()))}</p>`;
   } else h += `<p class="small">${T('Keine Karte fällig – fisch erst die Strecke durch, die du hast.')}</p>`;
   if (w.n) h += `<button class="ghost" data-act="fotos">${T('{0} Bilder verkaufen – {1}', w.n, geld(w.sum))}</button>`;
+  // Was zu kaufen waere: nur, was die Stufe schon zulaesst. Alles andere kaeme zu frueh.
+  const regal = [];
+  for (const b of BEADS) if (preisVon('bead', b.mm) && !gekauft('bead', b.mm) && save.level >= b.level) regal.push(['bead', b.mm, T('{0}-mm-Perle', fmt(b.mm)), preisVon('bead', b.mm)]);
+  for (const t of TIPPETS) if (preisVon('tippet', t.d) && !gekauft('tippet', t.d) && save.level >= t.level) regal.push(['tippet', t.d, T('Vorfach {0} mm', fmt(t.d, 2)), preisVon('tippet', t.d)]);
+  for (const k of INDICATORS) if (preisVon('ind', k.id) && !gekauft('ind', k.id) && save.level >= k.level) regal.push(['ind', k.id, T(k.name), preisVon('ind', k.id)]);
+  if (regal.length) {
+    h += `<h3>${T('Im Regal')}</h3>`;
+    for (const [art, v, name, p] of regal)
+      h += `<button class="ghost" data-act="kauf" data-art="${art}" data-v="${v}" ${kasse() >= p ? '' : 'disabled'}>${name} – ${geld(p)}</button>`;
+  }
+  h += `<h3>${T('Bindematerial')}</h3><div class="small">${T('Vorrat:')} <b>${save.material}</b></div>
+    <button class="ghost" data-act="mat" ${kasse() >= MATERIAL_PREIS ? '' : 'disabled'}>${T('{0} Bindematerial – {1}', MATERIAL_PACK, geld(MATERIAL_PREIS))}</button>`;
   h += `<button class="ghost" data-act="rig">${T('Gerät ansehen')}</button><button class="ghost" data-act="close">${T('Hinaus')}</button>`;
   openModal(h);
+}
+
+// ---------- Was man besitzt ----------
+// Die Stufe sagt, ab wann man etwas fuehren kann; der Kauf, ob man es hat. Was keinen
+// Preis hat, gehoert von Anfang an dazu - mit dem Anfangsgeraet kann man fischen.
+const preisVon = (art, v) => (PREIS[art] || {})[v] || 0;
+const gekauft = (art, v) => !preisVon(art, v) || !!((save.kauf || {})[art + ':' + v]);
+// Warum etwas nicht geht: 'stufe', 'kauf' - oder nichts, dann geht es.
+const sperrGrund = (art, v, lvl) => save.level < lvl ? 'stufe' : gekauft(art, v) ? '' : 'kauf';
+function geraetKaufen(art, v) {
+  const p = preisVon(art, v);
+  if (!p || gekauft(art, v)) return;
+  if (kasse() < p) { toast(T('Dafür reicht es noch nicht. Es fehlen {0}.', geld(p - kasse())), 4000); return; }
+  save.geld = kasse() - p;
+  save.kauf = save.kauf || {}; save.kauf[art + ':' + v] = true;
+  persist(); sfx.chime();
+  toast(T('Gekauft für {0}. In der Kasse: {1}.', geld(p), geld(kasse())), 4000);
+  showLaden();
+}
+function materialKaufen() {
+  if (kasse() < MATERIAL_PREIS) { toast(T('Dafür reicht es noch nicht. Es fehlen {0}.', geld(MATERIAL_PREIS - kasse())), 4000); return; }
+  save.geld = kasse() - MATERIAL_PREIS; save.material += MATERIAL_PACK;
+  persist(); sfx.chime();
+  toast(T('{0} Bindematerial gekauft. In der Kasse: {1}.', MATERIAL_PACK, geld(kasse())), 4000);
+  showLaden();
 }
 
 // Eine Karte liegt bereit, wenn eine Strecke durch ist und die naechste noch fehlt.
@@ -1670,24 +1743,49 @@ function karteLoesen() {
     <button class="ghost" data-act="close">${T('Noch hierbleiben')}</button>`);
 }
 
-function enterOrt() {
+// Am Ortsausgang: Wohin? Nur, was eine Karte hat - und das Revier, in dem man gerade
+// war, steht oben. Gefahren wird dann, nicht gelaufen.
+function showFahrtZiel() {
+  let h = `<h2>${T('Wohin?')}</h2><p class="small">${T('Die Talstraße führt zu jeder Strecke, für die du eine Karte hast.')}</p>`;
+  let st = 0;
+  for (let i = 0; i < Math.min(save.unlocked, REVIERE.length); i++) {
+    const rv = REVIERE[i];
+    if (rv.season !== st) { st = rv.season; h += `<h3 class="season">${T(SEASONS[st - 1])}</h3>`; }
+    h += `<button class="ghost" data-act="goto" data-i="${i}">${rv.name}<span class="small"> · ${rv.sub}</span></button>`;
+  }
+  h += `<button class="ghost" data-act="close">${T('Doch nicht – zurück in den Ort')}</button>`;
+  openModal(h);
+}
+
+function enterOrt(imAuto) {
   imOrt = true;
   const pal = REVIERE[save.revier].pal;
   fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
   river = world.buildOrt(cond, pal);
-  applyWind(); applyRegen();
+  applyHatch(); applyWind(); applyRegen();
   world.setPolar(save.level >= 2);
-  S.auto = null; world.setFahrt(false); sfx.setMotor(0);
-  S.px = ORT.ein.x + 2.2; S.pz = ORT.ein.z - 3.2; S.yaw = 0; S.pitch = 0;
+  S.wade = null; S.fight = null; S.bite = null; S.snag = false; S.pitch = 0;
+  if (imAuto) {
+    // Wer hereinfaehrt, faehrt herein. Beim ersten Versuch stand man ploetzlich neben
+    // dem Wagen auf der Dorfstrasse, ohne auszusteigen - als haette einen jemand
+    // herausgehoben.
+    S.auto = { x: ORT.ein.x, z: ORT.ein.z, yaw: ORT.ein.yaw, v: 3.2, rad: 0 };
+    S.mode = 'fahren'; S.yaw = ORT.ein.yaw + Math.PI;
+    S.px = S.auto.x; S.pz = S.auto.z;
+    world.setFahrt(true); sfx.setMotor(0.3);
+  } else {
+    S.auto = null; world.setFahrt(false); sfx.setMotor(0);
+    S.px = ORT.ein.x + 2.2; S.pz = ORT.ein.z - 3.2; S.yaw = 0;
+    S.mode = 'idle';
+  }
   world.camX = S.px; world.camZ = S.pz;
-  S.mode = 'idle'; S.wade = null; S.fight = null; S.bite = null; S.snag = false;
   sfx.setRiver(0, cond.light.id);
   restTip(); updateHUD(); updateTip(); updateGauges();
   toast(karteOffen() ? T('Im Ort. Der Outfitter hat eine Karte für dich.') : T('Im Ort. Zum Weiterfahren: die Straße nach Süden.'), 5000);
 }
 
 // Wo man im Ort gehen darf: auf Strasse und Platz, aber nicht durch Waende.
-const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && Math.hypot(x, z) < 72;
+const ortBegehbar = (x, z) => river.hausD(x, z) > 0.6 && river.ladenFrei(x, z) && Math.hypot(x, z) < 72;
 const ortFahrbar = (x, z) => river.strasseY(x, z) != null && river.hausD(x, z) > 2.4 && z > ORT.aus - 2 && z < 58;
 
 // ---------- Das Auto ----------
@@ -1741,8 +1839,15 @@ function toAuto(on) {
 
 // Ob man an einer Stelle stehen kann - fuer das Aussteigen. Dieselbe Pruefung wie beim
 // Gehen, nur ohne die Meldung.
-const begehbar = (x, z) => river && z > Z_MAX - 1 && z <= Z_RAND + 2 && river.depthAt(x, z) < 0.9
-  && (river.strasseY(x, z) != null || (() => { const zu = river.zugang(x, z); return !!(zu && zu.k > 0.15); })());
+// Wo man neben dem Wagen stehen kann. Im Ort gelten dessen eigene Grenzen - mit den
+// Reviergrenzen war im Dorf nichts begehbar, und wer auf dem Platz ausstieg, landete
+// im eigenen Blech: Die Kamera steckte im Auto, und es sah aus, als ginge die Tuer nicht auf.
+const begehbar = (x, z) => {
+  if (!river) return false;
+  if (imOrt) return ortBegehbar(x, z);
+  return z > Z_MAX - 1 && z <= Z_RAND + 2 && river.depthAt(x, z) < 0.9
+    && (river.strasseY(x, z) != null || (() => { const zu = river.zugang(x, z); return !!(zu && zu.k > 0.15); })());
+};
 
 // Die Fahrt selbst. Kein Fahrzeugmodell mit Federung und Reifenschlupf - ein Kombi auf
 // einem Feldweg, und mehr soll es auch nicht sein: Gas, Rollwiderstand, Lenkung, die
@@ -1780,10 +1885,13 @@ function updateFahrt(dt) {
     S.auto.v = 0;
     showLoader(T('Das Tal hinunter'), T('Das Dorf'), '', T('Unterwegs …'));
     Load.hold = true;
-    setTimeout(() => { enterOrt(); Load.hold = false; Load.frames = 0; }, 600);
+    setTimeout(() => { enterOrt(true); Load.hold = false; Load.frames = 0; }, 600);
     return;
   }
-  if (imOrt && a.z < ORT.aus + 1.5 && !modalOpen()) { S.auto.v = 0; toAuto(false); showJournal('rev'); return; }
+  // Am Ortsausgang fragt der Zettel, wohin. Dabei rollt der Wagen ein Stueck zurueck in
+  // den Ort: Sonst steht er beim Schliessen des Zettels wieder in derselben Stelle, der
+  // Zettel geht sofort erneut auf, und man kommt weder weiter noch heraus.
+  if (imOrt && a.z < ORT.aus + 1.5 && !modalOpen()) { a.v = 0; a.z = ORT.aus + 5; showFahrtZiel(); return; }
 
   const g = world.autoGrp; if (!g) return;
   g.position.set(a.x, fahrY(a.x, a.z), a.z);
@@ -1818,6 +1926,10 @@ function kickSample() {
 
 // ---------- UI ----------
 let toastT = 0;
+// Meldungen, die vom Wasser handeln. Im Dorf wechselt das Wetter genauso, aber dort
+// nuetzt der Rat, naeher an den Fisch heranzugehen, niemandem - es steht kein Fisch da.
+// Das Wetter selbst laeuft weiter, nur die Belehrung bleibt am Fluss.
+const wasserMeldung = (msg, ms) => { if (!imOrt) toast(msg, ms); };
 function toast(msg, ms = 2800) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 function updateTip() {
   const el = $('tip'); let s = '';
@@ -1853,10 +1965,13 @@ function windRose() {
 
 function updateHUD() {
   const rv = REVIERE[save.revier], fly = curFly();
-  $('rvName').textContent = rv.name;
+  // Die Kopfzeile gehoert zu dem Ort, an dem man steht. Im Dorf stand dort weiter der
+  // Name der Strecke samt Wasserfarbe - "Die Rausche · glasklar" mitten im Laden, wo
+  // kein Wasser ist. Licht, Wind und Regen gibt es dort sehr wohl, die bleiben.
+  $('rvName').textContent = imOrt ? T('Das Dorf') : rv.name;
   windRose();
   uhrZeigt = Math.floor(cond.uhr); $('uhr').textContent = uhrText(cond.uhr);
-  $('rvCond').textContent = `${T(CLARITY[cond.clarity])} · ${cond.light.name}` + (windV() ? ` · ${windArt().kurz}` : '') + (regenZeigt ? ` · ${T(regenZeigt)}` : '') + (cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
+  $('rvCond').textContent = (imOrt ? cond.light.name : `${T(CLARITY[cond.clarity])} · ${cond.light.name}`) + (windV() ? ` · ${windArt().kurz}` : '') + (regenZeigt ? ` · ${T(regenZeigt)}` : '') + (!imOrt && cond.sampled ? ` · ${INSECTS[cond.i1].name}` : '');   // CLARITY laeuft nicht ueber loc und stand bisher in jeder Sprache deutsch da
   $('xpfill').style.width = (save.level >= MAX_LEVEL ? 100 : save.xp / xpNeed(save.level) * 100) + '%';
   $('xptext').textContent = T('Stufe {0}', save.level) + (save.level >= MAX_LEVEL ? '' : ` · ${save.xp} / ${xpNeed(save.level)} XP`);
   const rm = rigMode();
@@ -1996,8 +2111,8 @@ function showRig(slot) {
   } else if (slot === 'ind') {
     h += head(T('Indikator')) + `<div class="small">${T('Aktuelle Last: {0}-mm-Perle an {1}.', fmt(save.sel.bead), fly.name)}</div>`;
     for (const k of INDICATORS) {
-      const st = indSt(k), lk = save.level < k.level;
-      h += opt(save.rig.ind === k.id, lk ? '' : 'ind', `data-id="${k.id}"`, `<span class="dot" style="background:${k.col}"></span><div class="fi"><b>${T(k.name)}</b> ${lk ? `<span class="chip">${T('ab Stufe {0}', k.level)}</span>` : `<span class="chip ${['ok', 'warn', 'bad'][st]}">${[T('trägt'), T('liegt tief'), T('säuft ab')][st]}</span>`}
+      const st = indSt(k), sg = sperrGrund('ind', k.id, k.level), lk = !!sg;
+      h += opt(save.rig.ind === k.id, lk ? '' : 'ind', `data-id="${k.id}"`, `<span class="dot" style="background:${k.col}"></span><div class="fi"><b>${T(k.name)}</b> ${sg === 'stufe' ? `<span class="chip">${T('ab Stufe {0}', k.level)}</span>` : sg === 'kauf' ? `<span class="chip">${T('beim Outfitter – {0}', geld(preisVon('ind', k.id)))}</span>` : `<span class="chip ${['ok', 'warn', 'bad'][st]}">${[T('trägt'), T('liegt tief'), T('säuft ab')][st]}</span>`}
         <div class="small">${T(k.desc)}</div><div class="bars">${bar(T('Tragkraft'), k.cap / 0.85)}${bar(T('Empfindlichkeit'), (k.sens - 0.7) / 0.6)}${bar(T('Leises Aufsetzen'), 1 - (k.splash - 0.4) / 1.7)}</div></div>`, lk ? 'locked' : '');
     }
   } else if (slot === 'depth') {
@@ -2016,15 +2131,15 @@ function showRig(slot) {
   } else if (slot === 'bead') {
     h += head(T('Tungstenperle')) + `<div class="small">${T('Schwerer = schneller am Grund, aber mehr Hänger. Faustregel: so leicht wie möglich, so schwer wie nötig.')}</div>`;
     for (const b of BEADS) {
-      const lk = save.level < b.level, st = rm === 'indi' && !lk ? indSt({ cap: ind.cap * (bd.sink / b.sink) }) : -1;
-      h += opt(bd.mm === b.mm, lk ? '' : 'bead', `data-v="${b.mm}"`, `<span class="dot bead" style="width:${10 + b.mm * 5}px;height:${10 + b.mm * 5}px;flex-basis:${10 + b.mm * 5}px"></span><div class="fi"><b>${fmt(b.mm)} mm</b>${lk ? ` <span class="chip">${T('ab Stufe {0}', b.level)}</span>` : ''}${st >= 0 ? ` <span class="chip ${['ok', 'warn', 'bad'][st]}">${[T('trägt'), T('liegt tief'), T('säuft ab')][st]}</span>` : ''}
+      const sg = sperrGrund('bead', b.mm, b.level), lk = !!sg, st = rm === 'indi' && !lk ? indSt({ cap: ind.cap * (bd.sink / b.sink) }) : -1;
+      h += opt(bd.mm === b.mm, lk ? '' : 'bead', `data-v="${b.mm}"`, `<span class="dot bead" style="width:${10 + b.mm * 5}px;height:${10 + b.mm * 5}px;flex-basis:${10 + b.mm * 5}px"></span><div class="fi"><b>${fmt(b.mm)} mm</b>${sg === 'stufe' ? ` <span class="chip">${T('ab Stufe {0}', b.level)}</span>` : sg === 'kauf' ? ` <span class="chip">${T('beim Outfitter – {0}', geld(preisVon('bead', b.mm)))}</span>` : ''}${st >= 0 ? ` <span class="chip ${['ok', 'warn', 'bad'][st]}">${[T('trägt'), T('liegt tief'), T('säuft ab')][st]}</span>` : ''}
         <div class="bars">${bar(T('Sinkrate'), b.sink / 0.54)}${bar(T('Hängerrisiko'), b.sink / 0.54, 'neg')}</div></div>`, lk ? 'locked' : '');
     }
   } else if (slot === 'tippet') {
     h += head(T('Vorfachspitze')) + `<div class="small">${T('Dünner = mehr Bisse und schnelleres Absinken, reißt aber früher.')}</div>`;
     for (const t of TIPPETS) {
-      const locked = save.level < t.level;
-      h += opt(tp.d === t.d, locked ? '' : 'tippet', `data-v="${t.d}"`, `<span class="dot tip"><u style="height:${Math.round(t.d * 30)}px"></u></span><div class="fi"><b>${fmt(t.d, 2)} mm</b>${locked ? ` <span class="chip">${T('ab Stufe {0}', t.level)}</span>` : ''}
+      const sg = sperrGrund('tippet', t.d, t.level), locked = !!sg;
+      h += opt(tp.d === t.d, locked ? '' : 'tippet', `data-v="${t.d}"`, `<span class="dot tip"><u style="height:${Math.round(t.d * 30)}px"></u></span><div class="fi"><b>${fmt(t.d, 2)} mm</b>${sg === 'stufe' ? ` <span class="chip">${T('ab Stufe {0}', t.level)}</span>` : sg === 'kauf' ? ` <span class="chip">${T('beim Outfitter – {0}', geld(preisVon('tippet', t.d)))}</span>` : ''}
         <div class="bars">${bar(T('Unauffälligkeit'), (t.take - 0.5) / 0.75)}${bar(T('Reißfestigkeit'), (t.limit - 0.65) / 0.45)}${rm === 'dry' ? '' : bar(T('Sinkrate'), (t.sink - 0.75) / 0.5)}</div></div>`, locked ? 'locked' : '');
     }
   }
@@ -2177,6 +2292,8 @@ $('modalBody').addEventListener('click', e => {
   else if (a === 'release') { closeModal(); const f = S.afterRelease; S.afterRelease = null; f && f(); }
   else if (a === 'karte') { closeModal(); karteLoesen(); }
   else if (a === 'fotos') { closeModal(); fotosVerkaufen(); }
+  else if (a === 'kauf') { const art = b.dataset.art, v = art === 'ind' ? b.dataset.v : +b.dataset.v; closeModal(); geraetKaufen(art, v); }
+  else if (a === 'mat') { closeModal(); materialKaufen(); }
   else if (a === 'rig') { closeModal(); showRig(); }
   else if (a === 'goto') { closeModal(); const pg = b.dataset.p; travel(+b.dataset.i, () => { enterRevier(+b.dataset.i); toast(REVIERE[save.revier].name + ' – ' + REVIERE[save.revier].sub); if (pg) showPage(REVIERE[save.revier].id, false); }); }
   else if (a === 'jtab') showJournal(b.dataset.t);
@@ -2261,7 +2378,10 @@ $('btnOrt').addEventListener('click', () => {
   else if (z === 'gasthaus') showJournal();
   else if (z === 'brett') showJournal('rev');
 });
-$('btnAuto').addEventListener('click', () => { sfx.start(); if (S.mode === 'fahren') { if (Math.abs(S.auto.v) > 0.6) return toast(T('Erst anhalten.')); toAuto(false); } else toAuto(true); });
+// Aussteigen haelt an, statt es zu verweigern. Vorher kam "Erst anhalten", und weil der
+// Wagen nur ausrollt - fuenf Sekunden von voller Fahrt -, drueckte man drei-, viermal
+// vergeblich und hielt es fuer kaputt.
+$('btnAuto').addEventListener('click', () => { sfx.start(); if (S.mode === 'fahren') { S.auto.v = 0; toAuto(false); } else toAuto(true); });
 $('btnFoto').addEventListener('click', () => { sfx.start(); toFoto(S.mode !== 'foto'); });
 // Die Beschriftung sofort setzen, nicht erst im naechsten Bild: Ein Knopf, der auf den
 // Druck nicht antwortet, fuehlt sich kaputt an.
@@ -2531,6 +2651,7 @@ function updateGauges() {
         const zc = oz === 'laden' ? (karteOffen() && kasse() >= kartePreis() ? '🎫' : '🪝') : oz === 'gasthaus' ? '🍲' : '🗺';
         if (ob.firstChild.nodeValue !== zc) ob.firstChild.nodeValue = zc;
       } }
+    $('btnStone').classList.toggle('hidden', imOrt || S.mode === 'fahren');   // im Dorf liegt kein Stein im Wasser
     const au = $('btnAuto'), zeigA = (autoNah() || S.mode === 'fahren') && !modalOpen();
     au.classList.toggle('hidden', !zeigA);
     { const imA = S.mode === 'fahren', lbA = T(imA ? 'Aussteigen' : 'Einsteigen');
@@ -2539,6 +2660,12 @@ function updateGauges() {
     $('btnZoom').classList.toggle('hidden', !anschlag());
     zoomLabel();
     $('hud').classList.toggle('gunmode', S.mode === 'gun');
+    $('hud').classList.toggle('fahrt', S.mode === 'fahren');
+    $('hud').classList.toggle('dorf', imOrt);
+    // Im Dorf traegt man die Rute nicht in der Hand. Der Haken sitzt hier und nicht beim
+    // Betreten des Ortes: setRute wird von Anschlag, Foto und Aussteigen mitgeschaltet,
+    // und jedes davon haette sie wieder hervorgeholt - beim Aussteigen tat es das auch.
+    if (imOrt && world.ruteAn) world.setRute(false);
     // Zieht das Tier ab, endet der Anschlag - aber mit einem Wort dazu. Ohne das sieht
     // es aus, als waere das Spiel von selbst herausgesprungen, und genau so fuehlt es
     // sich auch an: Man zielt, und ploetzlich steht man wieder am Wasser.
@@ -2733,7 +2860,11 @@ function frame(now) {
   else S.air.on = 0;
   { const ind = rigMode() === 'indi' && S.mode === 'drift';
     if (ind) world.nymph.position.set(S.nymph.x, -S.nymph.d, S.nymph.z);
-    world.dryFly.visible = isDry() && !(S.mode === 'drift' && S.bite) && S.mode !== 'fight' && !anschlag();   // genommen: die Fliege ist von der Oberflaeche verschwunden; im Anschlag liegt die ganze Rute beiseite
+    // world.ruteAn ist die eine Wahrheit darueber, ob die Montage im Bild ist - im Dorf,
+    // am Steuer und im Anschlag ist sie weggepackt. Diese Zeile fragte nur den Anschlag,
+    // und so lag im Dorf die Trockenfliege auf dem Kies: Sie wird hier jedes Bild neu
+    // gesetzt und ueberschrieb, was setRute abgeschaltet hatte.
+    world.dryFly.visible = world.ruteAn !== false && isDry() && !(S.mode === 'drift' && S.bite) && S.mode !== 'fight' && !anschlag();   // genommen: die Fliege ist von der Oberflaeche verschwunden
     world.setIndicator(ind ? S.nymph : null, S.bite || S.snag ? -0.13 : S.indSunk ? -0.05 : (S.indLow ? 0.005 : 0.03) + Math.sin(S.t * 5) * 0.006 - S.kick * 0.04); }
   world.setAim(S.mode === 'idle' ? S.aim : null);
   if (S.mode === 'drift') {
@@ -2772,7 +2903,7 @@ function frame(now) {
   }
   {
     const r = net.on && netRevier === save.revier ? net.lerped() : null;
-    if (r || world.remote) world.poseRemote(r, dt, r && river ? clamp(river.heightAt(r.px, r.pz), -1.05, 1.9) : 0);
+    if (r || world.remote) world.poseRemote(r, dt, r && river ? clamp(river.heightAt(r.px, r.pz) + (river.bodenPlus ? river.bodenPlus(r.px, r.pz) : 0), -1.05, 1.9) : 0);
   }
   // Schritte: im Wasser schwappt es, am Ufer knirscht der Kies.
   // Gezaehlt wird die wirklich zurueckgelegte Strecke - im tiefen Wasser kommt der Angler

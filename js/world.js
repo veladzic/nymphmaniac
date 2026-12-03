@@ -1241,6 +1241,7 @@ export class World {
   // Realistische Figur (Microsoft Rocketbox, MIT-Lizenz) laden; bis dahin - oder wenn das Laden scheitert - bleibt die gebaute Figur
   loadAnglerModel() {
     this.anglerPending = true;   // der Ladebildschirm wartet auf die Figur
+    this._anglerP = new Promise(res => { this._anglerOk = res; });
     const mgr = new THREE.LoadingManager(); mgr.addHandler(/\.tga$/i, { setPath() { return this; }, load: () => new THREE.Texture() });   // TGA-Verweise der Datei ignorieren, Texturen kommen als JPG
     import('./vendor/FBXLoader.js').then(({ FBXLoader }) => new FBXLoader(mgr).load('assets/angler.fbx', o => {
       this.anglerPending = false;
@@ -1268,8 +1269,10 @@ export class World {
       // gebaute Figur ausblenden, Ausruestung bleibt
       this.body.traverse(m => { if (!m.isMesh) return; if (!m.userData.gear) m.visible = false; else if (m.parent === this.torso && m.position.z < 0) m.position.z += 0.045; });   // Brusttasche an die schmalere Brust ruecken
       for (const a of this.arms) { for (const m of [a.up, a.fo, a.el, a.sd, a.hand]) m.visible = false; a.bones = a.sx > 0 ? this.rig.R : this.rig.L; }
+      this.anglerMats = mats;
       this.buildRemoteFigure(o, mats);   // dieselbe Figur fuer den zweiten Spieler, nur im gruenen Hemd
-    }, undefined, () => { this.anglerPending = false; })).catch(() => { this.anglerPending = false; });
+      this._anglerOk(true);              // ab jetzt koennen auch andere Figuren daraus gebaut werden
+    }, undefined, () => { this.anglerPending = false; this._anglerOk(false); })).catch(() => { this.anglerPending = false; this._anglerOk(false); });
   }
 
   // st: {px,pz,gy,face,walk,ten,look,fight}
@@ -1534,14 +1537,19 @@ export class World {
     this.wingMat.color.set(id === 'elk' || id === 'stimu' ? '#d8c08a' : '#f4f4ee');
   }
   // Methode: Euro (Sighter in der Schnur), Indikator (Kugel auf dem Wasser) oder Trockenfliege (Fliege schwimmt)
+  // Achtung: Diese Funktion stellt die Montage ein, sie holt sie nicht hervor. Wer die
+  // Rute weggepackt hat (setRute(false) im Dorf, im Anschlag, am Steuer), soll sie nicht
+  // dadurch zurueckbekommen, dass irgendwo das Rig neu angewandt wird. Genau das ist
+  // passiert: Im Dorf lag die Trockenfliege auf dem Kies, weil applyRig hier durchkam.
   setRigStyle(mode, col, size) {
     this.rigMode = mode;
-    for (const m of this.sighter) m.visible = mode === 'euro';
+    const an = this.ruteAn !== false;
+    for (const m of this.sighter) m.visible = an && mode === 'euro';
     const lc = mode === 'euro' ? 0xf0eedc : mode === 'dry' ? 0xcfe08a : 0xff9a3a;   // Mono / helle Trockenschnur / leuchtend orange Nymphenschnur
     this.flyLineMat.color.setHex(lc); this.line.material.color.setHex(lc);
     this.flyFrac = mode === 'euro' ? 0 : 0.62;                                   // Anteil dicke Flugschnur, der Rest ist Vorfach
     this.indMesh.material.color.set(col || '#ff7a1a'); this.indMesh.scale.set(size || 0.05, (size || 0.05) * 0.85, size || 0.05);
-    this.nymph.visible = mode !== 'dry'; this.dryFly.visible = mode === 'dry';
+    this.nymph.visible = an && mode !== 'dry'; this.dryFly.visible = an && mode === 'dry';
   }
   // Hoehe der Steinoberflaeche an einer Stelle (Strahl von oben auf das echte Steinmodell); null, wenn dort kein Stein ist
   rockTop(k, x, z) {
@@ -1551,9 +1559,9 @@ export class World {
     return h.length ? h[0].point.y : null;
   }
   setIndicator(p, y) {
-    const m = this.indMesh; m.visible = !!p;
+    const m = this.indMesh; m.visible = !!p && this.ruteAn !== false;
     if (!this.dropSeg) { this.dropSeg = new THREE.Mesh(this.lineSegs[0].geometry, this.leaderMat); this.dropSeg.frustumCulled = false; this.scene.add(this.dropSeg); }
-    this.dropSeg.visible = !!p;
+    this.dropSeg.visible = !!p && this.ruteAn !== false;
     if (p) { m.position.set(p.x, y, p.z); placeSeg(this.dropSeg, this.nymph.position, m.position, 0.0012); }   // Vorfach vom Indikator hinunter zur Nymphe
   }
 
@@ -1701,7 +1709,10 @@ export class World {
     if (rv.fog) { this.scene.fog.near = rv.fog[0]; this.scene.fog.far = Math.min(rv.fog[1], night ? 150 : 1e4); }   // Revier mit eigenem, dichterem Nebel
     // Grundzustand der Wolke: morgens und abends schwirrt etwas, im Winter nichts. Ein
     // Schlupf hebelt das aus - er ist ja gerade das Ereignis, bei dem es schwaermt.
-    this.bugsBase = (lid === 'morgen' || lid === 'abend') && !win;
+    // Im Dorf schwirrt nichts. Die Wolke haengt an der Tageszeit, und setLicht laeuft
+    // auch dort - also stand ueber dem Dorfplatz abends ein Schwarm Eintagsfliegen.
+    // Sie gehoeren ueber das Wasser, und Wasser gibt es dort keines.
+    this.bugsBase = !this.imOrt && (lid === 'morgen' || lid === 'abend') && !win;
     this.bugs.visible = this.bugsBase || !!this.hatchOn;
     this.snowU.value = win ? 1 : 0;
     this._snowLid = lid !== 'mittag';
@@ -1748,6 +1759,7 @@ export class World {
     this.clearFish();
     const river = makeRiver(rv);
     this.river = river;
+    this.imOrt = false;
     const rnd = mulberry32(rv.seed * 7 + 3);
     const pal = rv.pal, tint = cond.light.tint, lid = cond.light.id;
     const C = hex => { const c = new THREE.Color(hex); c.r *= tint[0]; c.g *= tint[1]; c.b *= tint[2]; return c; };
@@ -2220,6 +2232,49 @@ export class World {
     return river;
   }
 
+  // Der Outfitter hinter dem Tresen. Es ist dieselbe Figur wie der Angler, und das ist
+  // kein Sparen, sondern richtig: In so einem Tal sieht der hinter dem Tresen aus wie
+  // der davor - dieselbe Weste, derselbe Hut, dasselbe Wetter im Gesicht.
+  //
+  // Geklont wird die geladene Figur mitten in ihrer Haltung, also muss die Ruhelage aus
+  // dem Original zurueckgeholt werden - sonst steht der Haendler in der Pose, die der
+  // Spieler im Augenblick des Klonens gerade hatte.
+  outfitterSetzen(x, y, z, ry) {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry;
+    this.env.add(g);
+    (this._anglerP || Promise.resolve(false)).then(ok => {
+      if (!ok || !this.rig || !this.rig.o || !g.parent) return;
+      const o = cloneSkinned(this.rig.o);
+      const ruhe = new Map();
+      this.rig.o.traverse(n => { if (n.isBone && n.userData.rq) ruhe.set(n.name, n.userData.rq); });
+      o.traverse(n => {
+        if (n.isSkinnedMesh) { n.material = this.anglerMats; n.castShadow = true; n.frustumCulled = false; }
+        if (n.isBone && ruhe.has(n.name)) { n.quaternion.copy(ruhe.get(n.name)); n.userData.rq = ruhe.get(n.name).clone(); }
+        n.layers.enable(1);
+      });
+      o.scale.setScalar(0.01); o.rotation.y = Math.PI; o.position.y = -0.56;
+      o.updateMatrixWorld(true);
+      // Aus der T-Haltung die Arme herunter. Ein Haendler mit ausgebreiteten Armen ist
+      // eine Vogelscheuche; einer, der die Haende auf den Tresen legt, ist ein Haendler.
+      // Die Arme nicht um eine Achse drehen, sondern auf eine Richtung zielen - genau so
+      // stellt poseAngler die Arme des Spielers. Mit Drehungen um die Weltachse blieb der
+      // Haendler in der T-Haltung stehen: Welche Achse die richtige ist, haengt daran, wie
+      // die Figur gerade steht, und das weiss boneAim von selbst.
+      const B = n => o.getObjectByName('Bip01_' + n);
+      const vr = o.getWorldQuaternion(_q4) && _v2.set(0, 0, 1).applyQuaternion(_q4);   // wohin die Figur schaut
+      const re = _rl0.set(1, 0, 0).applyQuaternion(_q4);                                // und was rechts ist
+      for (const k of ['L', 'R']) {
+        const sg = k === 'L' ? 1 : -1;
+        const up = B(k + '_UpperArm'), fo = B(k + '_Forearm');
+        if (up) boneAim(up, _rl1.set(0, -1, 0).addScaledVector(re, sg * 0.22).addScaledVector(vr, 0.05).normalize());
+        if (fo) boneAim(fo, _rl2.set(0, -0.62, 0).addScaledVector(re, sg * 0.1).addScaledVector(vr, 0.78).normalize());
+      }
+      g.add(o);
+      this.outfitter = g;
+    }).catch(() => { /* ohne Figur steht der Laden eben leer */ });
+    return g;
+  }
+
   // Am Steuer: Die Kamera rueckt weich nach hinten und oben, der Angler verschwindet (er
    // sitzt ja drin), und die Rute liegt beiseite. Weich, weil ein Sprung der Kamera beim
   // Einsteigen schlimmer aussaehe als jede falsche Hoehe.
@@ -2426,7 +2481,7 @@ export class World {
     const yb = river.bruecke.y;   // dieselbe Hoehe, mit der das Auto rechnet - eine Wahrheit, nicht zwei
     add(box(SP, 0.2, 4.0, mat(0xd8cdbc, { map: this._bohlen, ro: 1 })), cb, yb, zb);     // Fahrbahn
     for (const s of [-1, 1]) {
-      add(box(SP, 0.42, 0.3, stahl), cb, yb - 0.3, zb + s * 1.75);                       // Laengstraeger
+      add(box(SP, 0.42, 0.3, stahl), cb, yb - 0.34, zb + s * 1.75);                      // Laengstraeger, knapp unter der Fahrbahn statt bueendig damit
       add(box(2.6, 3.4, 4.4, beton), cb + s * (hw + 2.2), yb - 1.95, zb);                // Widerlager
       add(box(SP, 0.09, 0.09, stahl), cb, yb + 1.0, zb + s * 1.98).castShadow = false;   // Handlauf
       add(box(SP, 0.06, 0.06, stahl), cb, yb + 0.56, zb + s * 1.98).castShadow = false;
@@ -2450,6 +2505,8 @@ export class World {
     this.clearFish();
     const ort = makeOrt();
     this.river = ort;
+    this.imOrt = true;
+    this.hatchOn = 0; this.bugsBase = false; this.bugs.visible = false;   // kein Schlupf ohne Fluss
     const rv = { id: 'ort', season: 1, pal, bankMax: 3, bankSlope: 0.2, trees: 0.5, quests: [] };
     this._rv = rv; this._cond = cond;
     this.setLicht(rv, cond);
@@ -2517,42 +2574,184 @@ export class World {
     bg.setAttribute('color', new THREE.BufferAttribute(bc, 3)); bg.computeVertexNormals();
     this.env.add(new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
 
-    // --- Die Haeuser. Putz traegt die Felstextur, Holz die Rinde, und jedes bekommt ein
-    // Satteldach aus zwei geneigten Platten. Ein Flachdach waere ein Karton.
-    const putz = mat(0xe4ded0, { map: T.cliff, nm: T.cliffN, ro: 0.95 });
-    const holz = mat(0xd8cdbc, { map: T.bark, nm: T.barkN, ro: 1 });
-    const dach = mat(0x9a6a56, { ro: 0.85 });
-    const glas = mat(0x1f2a2f, { ro: 0.1, me: 0.85, roh: true });
+    // --- Die Haeuser. Ein Haus ist nicht ein Kasten mit Dach: Es hat einen Sockel, der
+    // unten etwas vorsteht, Fenster mit Laibung und Bank, einen Tuerrahmen, einen
+    // Dachueberstand und einen Schornstein. Erst diese Kanten machen aus einem Quader ein
+    // Gebaeude - das Auge sucht sie, und wo sie fehlen, sieht es den Quader.
+    // Materialien fuer die Haeuser - und das Wichtigste daran ist die Wiederholung.
+    //
+    // Ein Quader bekommt von BoxGeometry je Seite die Koordinaten 0..1. Eine Textur wird
+    // darauf also ueber die ganze Wand gezogen, egal wie gross sie ist: Auf acht Metern
+    // war jeder Kiesel einen Meter breit, und die Wand sah aus wie eine Felswand. Jede
+    // Textur bekommt darum eine eigene Kopie mit passender Wiederholung - eine Kopie,
+    // weil dieselbe Textur anderswo im Revier in ihrem eigenen Massstab gebraucht wird.
+    const kachel = (tex, u, v) => {
+      const k = (this._kachel = this._kachel || {}), id = tex.uuid + ':' + u + ':' + v;
+      if (!k[id]) { const t2 = tex.clone(); t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(u, v); t2.needsUpdate = true; k[id] = t2; }
+      return k[id];
+    };
+    // Putz, nicht Fels. Die Felstextur war zu grob und zu braun; die Kiestextur ist
+    // feiner und grau und liest sich mit hellem Grundton als Rauputz.
+    const putz = mat(0xf2ece2, { map: kachel(T.peb, 10, 6), nm: kachel(T.pebN, 10, 6), ro: 0.96 });
+    const putz2 = mat(0xe2d8c6, { map: kachel(T.peb, 10, 6), nm: kachel(T.pebN, 10, 6), ro: 0.96 });
+    const holz = mat(0xd8cdbc, { map: kachel(T.bark, 6, 3), nm: kachel(T.barkN, 6, 3), ro: 1 });
+    const balken = mat(0x9a8468, { map: kachel(T.bark, 4, 1), nm: kachel(T.barkN, 4, 1), ro: 1 });
+    const dach = mat(0x8e5a48, { ro: 0.85 });
+    const stein = mat(0xbdb6ab, { map: kachel(T.rock, 8, 2), nm: kachel(T.rockN, 8, 2), ro: 0.95 });
+    const glas = mat(0x1b242a, { ro: 0.08, me: 0.9, roh: true });
     const tuerM = mat(0x7a5a3e, { map: T.bark, ro: 0.95 });
-    for (const h of ORT.haeuser) {
-      const gy = ort.heightAt(h.x, h.z);
-      const wand = h.art === 'scheune' ? holz : putz;
-      add(box(h.w, h.h, h.d, wand), h.x, gy + h.h / 2, h.z, h.ry);
-      // Satteldach: zwei Platten, die sich am First treffen
-      const sl = Math.sqrt((h.w / 2) ** 2 + 1.9 ** 2);
+
+    // Satteldach: zwei geneigte Platten mit Ueberstand, dazu der First.
+    const satteldach = (x, y, z, w, d, ry, neig = 1.9, ueber = 0.55) => {
+      const sl = Math.sqrt((w / 2) ** 2 + neig ** 2);
       for (const sgn of [-1, 1]) {
-        const pl = box(sl * 2.04 / 2, 0.22, h.d + 1.1, dach);
-        pl.position.set(h.x + sgn * Math.cos(h.ry) * h.w / 4, gy + h.h + 0.95, h.z - sgn * Math.sin(h.ry) * h.w / 4);
-        pl.rotation.set(0, h.ry, sgn * -Math.atan2(1.9, h.w / 2), 'YXZ');
+        const pl = box(sl * 1.04, 0.2, d + ueber * 2, dach);
+        pl.position.set(x + sgn * Math.cos(ry) * w / 4, y + neig / 2, z - sgn * Math.sin(ry) * w / 4);
+        pl.rotation.set(0, ry, sgn * -Math.atan2(neig, w / 2), 'YXZ');
         pl.castShadow = pl.receiveShadow = true; this.env.add(pl);
       }
-      add(box(0.3, 0.3, h.d + 1.1, dach), h.x, gy + h.h + 1.92, h.z, h.ry);   // First
-      // Fenster: eine Reihe je Stockwerk, auf der Platzseite
-      const reihen = h.h > 6 ? 2 : 1, nf = Math.max(2, Math.round(h.w / 3.2));
-      for (let r = 0; r < reihen; r++) for (let k = 0; k < nf; k++) {
-        const ux = (k - (nf - 1) / 2) * (h.w / nf), uy = gy + 1.5 + r * 2.7;
-        const c = Math.cos(h.ry), sn = Math.sin(h.ry);
-        const f = box(1.0, 1.25, 0.14, glas);
-        f.position.set(h.x + ux * c - (h.d / 2 + 0.02) * sn, uy, h.z - ux * sn - (h.d / 2 + 0.02) * c);
-        f.rotation.y = h.ry; this.env.add(f);
+      add(box(0.26, 0.26, d + ueber * 2 + 0.1, dach), x, y + neig, z, ry);
+    };
+    // Fenster: Glas, Rahmen, Sprosse, Bank - und jedes Teil in seiner eigenen Tiefe.
+    //
+    // Die erste Fassung legte Laibung, Glas und Sprosse auf denselben Mittelpunkt. Zwei
+    // Flaechen auf derselben Ebene kann die Grafikkarte nicht auseinanderhalten: Sie sind
+    // gleich weit weg, und je nach Blickwinkel gewinnt mal die eine, mal die andere. Das
+    // Ergebnis flimmert, und genau das war an der Ladenwand zu sehen - heller Putz und
+    // braunes Holz, die sich abwechselten. Ausserdem steckte das Glas vollstaendig in der
+    // Laibung, war also gar nicht zu sehen.
+    //
+    // Die Laibung ist jetzt kein Brett mehr, sondern ein Rahmen aus vier Leisten - sonst
+    // deckt sie das Fenster zu, das sie einfassen soll.
+    const fenster = (hx, hz, ry, ux, uy, nz, bw = 1.0, bh = 1.3) => {
+      const c = Math.cos(ry), si = Math.sin(ry);
+      // nz ist der Abstand nach AUSSEN. Das Vorzeichen stand falsch herum, und damit
+      // sassen alle Fenster in der gegenueberliegenden Wand - mitten im Mauerwerk statt
+      // davor. Dort flimmerten Glas, Rahmen und Wand gegeneinander, und im Laden klebten
+      // die Schaufenster in der Rueckwand hinter dem Regal.
+      const P = (du, dn) => ({ x: hx + (ux + du) * c + (nz + dn) * si, z: hz - (ux + du) * si + (nz + dn) * c });
+      const R = 0.12;                                   // Breite der Rahmenleisten
+      // Alles liegt VOR der Wand, nicht darin: Die Wand ist 34 cm dick und hat kein Loch,
+      // also steckte ein Fenster, das drei Zentimeter zurueckliegt, im Mauerwerk - und
+      // seine Flaechen stritten mit der Wandflaeche um denselben Platz.
+      { const q = P(0, 0.03); add(box(bw, bh, 0.04, glas), q.x, uy, q.z, ry); }             // Glas
+      { const q = P(0, 0.072); add(box(0.05, bh, 0.035, holz), q.x, uy, q.z, ry);           // Sprossenkreuz davor
+        add(box(bw, 0.05, 0.035, holz), q.x, uy, q.z, ry); }
+      for (const [du, dy, bw2, bh2] of [[-(bw + R) / 2, 0, R, bh + R * 2], [(bw + R) / 2, 0, R, bh + R * 2],
+                                        [0, (bh + R) / 2, bw, R], [0, -(bh + R) / 2, bw, R]]) {
+        const q = P(du, 0.08); add(box(bw2, bh2, 0.09, holz), q.x, uy + dy, q.z, ry);       // Rahmen ringsum
       }
+      { const q = P(0, 0.14); add(box(bw + R * 2 + 0.18, 0.1, 0.3, stein), q.x, uy - (bh + R) / 2 - 0.1, q.z, ry); }   // Bank
+    };
+
+    for (const h of ORT.haeuser) {
+      const gy = ort.heightAt(h.x, h.z);
+      const wand = h.art === 'scheune' ? holz : (h.art === 'gasthaus' ? putz : putz2);
+      add(box(h.w + 0.22, 0.5, h.d + 0.22, stein), h.x, gy + 0.25, h.z, h.ry);     // Sockel
+      add(box(h.w, h.h, h.d, wand), h.x, gy + h.h / 2 + 0.2, h.z, h.ry);
+      if (h.art === 'scheune') {   // Riegel ueber der Holzwand
+        for (const uy of [1.4, 3.2]) add(box(h.w + 0.06, 0.18, h.d + 0.06, balken), h.x, gy + uy, h.z, h.ry);
+      }
+      satteldach(h.x, gy + h.h + 0.2, h.z, h.w, h.d, h.ry, h.art === 'scheune' ? 2.4 : 1.9);
+      add(box(0.7, 1.5, 0.7, stein), h.x + h.w * 0.26, gy + h.h + 1.6, h.z - h.d * 0.2, h.ry);   // Schornstein
+      const reihen = h.h > 6 ? 2 : 1, nf = Math.max(2, Math.round(h.w / 3.4));
+      for (let r = 0; r < reihen; r++) for (let k = 0; k < nf; k++)
+        fenster(h.x, h.z, h.ry, (k - (nf - 1) / 2) * (h.w / nf), gy + 1.9 + r * 2.5, h.d / 2 + 0.05);
       if (h.tuer) {
-        const c = Math.cos(h.ry), sn = Math.sin(h.ry);
-        const dz = h.id === 'gasthaus' ? -1 : 0;   // das Gasthaus zeigt mit der Schmalseite zum Platz
-        const t2 = box(dz ? 0.16 : 1.25, 2.25, dz ? 1.25 : 0.16, tuerM);
-        t2.position.set(h.tuer.x, gy + 1.12, h.tuer.z); t2.rotation.y = h.ry;
-        t2.castShadow = t2.receiveShadow = true; this.env.add(t2);
+        // Nach aussen zeigt die Richtung von der Hausmitte zur Tuer. Blatt, Rahmen und
+        // Vordach werden daran entlang gestaffelt - keine zwei Teile auf derselben Ebene.
+        const nx = h.tuer.x - h.x, nz2 = h.tuer.z - h.z, nl = Math.hypot(nx, nz2) || 1;
+        const ox2 = nx / nl, oz2 = nz2 / nl;
+        const quer = Math.abs(ox2) > Math.abs(oz2);
+        const D = d => ({ x: h.tuer.x + ox2 * d, z: h.tuer.z + oz2 * d });
+        const lx2 = -oz2, lz2 = ox2;   // quer zur Aussenrichtung
+        { const q = D(0.02); add(box(quer ? 0.08 : 1.15, 2.15, quer ? 1.15 : 0.08, tuerM), q.x, gy + 1.28, q.z, h.ry); }
+        { const q = D(0.07);
+          for (const sg of [-1, 1]) add(box(0.16, 2.5, 0.16, balken), q.x + lx2 * sg * 0.66, gy + 1.25, q.z + lz2 * sg * 0.66, h.ry);
+          add(box(quer ? 0.16 : 1.5, 0.18, quer ? 1.5 : 0.16, balken), q.x, gy + 2.55, q.z, h.ry); }
+        { const q = D(0.22); add(box(quer ? 0.7 : 2.0, 0.13, quer ? 2.0 : 0.7, dach), q.x, gy + 2.72, q.z, h.ry); }
       }
+    }
+
+    // --- Der Laden, und man geht hinein. Vier Waende mit einer Tuer, ein Boden, eine
+    // Decke, ein Tresen und ein Regal - mehr braucht ein Dorfladen nicht, und weniger
+    // waere eine Kulisse mit aufgemalter Tuer.
+    { const L = ORT.laden, gy = ort.heightAt(L.x, L.z), hw = L.w / 2, hd = L.d / 2, t = L.wand;
+      const c = Math.cos(L.ry), si = Math.sin(L.ry);
+      // lokal -> Welt
+      const W = (ux, uz) => ({ x: L.x + ux * c + uz * si, z: L.z - ux * si + uz * c });
+      // Jede Wand ist ein Quader, aussen und innen also dieselbe Flaeche - aber nicht
+      // dasselbe Material: Draussen ist Putz koernig, drinnen glatt. BoxGeometry hat je
+      // Seite eine eigene Materialgruppe (+x, -x, +y, -y, +z, -z), also bekommt jede Wand
+      // eine Liste statt eines Materials. Zwei Quader uebereinander waeren der kurze Weg
+      // gewesen und haetten genau das Flimmern erzeugt, um das es hier geht.
+      const wandMat = (achse, aussen) => {
+        const m = [innenputz, innenputz, innenputz, innenputz, innenputz, innenputz];
+        m[achse === 'x' ? (aussen > 0 ? 0 : 1) : (aussen > 0 ? 4 : 5)] = putz;
+        return m;
+      };
+      const wandStueck = (ux, uz, bw, bd, achse, aussen, hoehe = L.h) => {
+        const q = W(ux, uz);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(bw, hoehe, bd), achse ? wandMat(achse, aussen) : innenputz);
+        add(m, q.x, gy + hoehe / 2 + 0.2, q.z, L.ry);
+      };
+      add(box(L.w + 0.3, 0.42, L.d + 0.3, stein), L.x, gy + 0.21, L.z, L.ry);        // Sockel
+      // Zwei Stufen vor der Tuer. Der Dielenboden liegt einen halben Meter hoch - ohne
+      // sie betraete man den Laden, indem man durch die Sockelmauer steigt. Die Hoehen
+      // sind nicht geraten: Sie liegen auf der Rampe, die ort.js dem Spieler unter die
+      // Fuesse legt (LADEN_BODEN ueber LADEN_TREPPE), damit er wirklich auf dem Stein
+      // steht und nicht daneben in der Luft.
+      { const q1 = W(0, hd + 0.30), q2 = W(0, hd + 0.60);
+        add(box(L.tuerB + 1.0, 0.42, 0.30, stein), q1.x, gy + 0.11, q1.z, L.ry);
+        add(box(L.tuerB + 1.4, 0.20, 0.30, stein), q2.x, gy - 0.05, q2.z, L.ry); }
+      if (!this._dielen) { const d2 = T.bark.clone(); d2.wrapS = d2.wrapT = THREE.RepeatWrapping; d2.repeat.set(7, 2.2); d2.needsUpdate = true; this._dielen = d2; }
+      const dielen = mat(0xcbb79a, { map: this._dielen, ro: 0.95 });   // eigene Kopie mit 7x2,2 - Dielen laufen laengs
+      const innenputz = mat(0xe6ddcb, { ro: 0.97 });   // innen ist Putz glatt, nicht Fels
+      { const q = W(0, 0); add(box(L.w - t * 2, 0.12, L.d - t * 2, dielen), q.x, gy + 0.44, q.z, L.ry); }   // Dielenboden
+      // Die Seitenwaende enden an den Stirnwaenden, statt durch sie hindurchzulaufen.
+      // Vorher ueberlappten sie sich in den vier Ecken auf voller Hoehe, und zwei Flaechen
+      // genau aufeinander sind genau das, was flimmert.
+      wandStueck(-hw + t / 2, 0, t, L.d - t * 2, 'x', -1);                           // West
+      wandStueck(hw - t / 2, 0, t, L.d - t * 2, 'x', 1);                             // Ost
+      wandStueck(0, -hd + t / 2, L.w, t, 'z', -1);                                   // Sued (hinten)
+      // Nordwand mit Tuer: zwei Stuecke und ein Sturz darueber
+      const seite = (L.w - L.tuerB) / 2;
+      wandStueck(-(L.tuerB / 2 + seite / 2), hd - t / 2, seite, t, 'z', 1);
+      wandStueck(L.tuerB / 2 + seite / 2, hd - t / 2, seite, t, 'z', 1);
+      { const q = W(0, hd - t / 2); add(box(L.tuerB + 0.1, L.h - 2.3, t, putz), q.x, gy + 0.2 + 2.3 + (L.h - 2.3) / 2, q.z, L.ry);
+        add(box(L.tuerB + 0.5, 0.18, t + 0.5, balken), q.x, gy + 2.42, q.z, L.ry); }   // Sturz
+      { const q = W(0, 0); add(box(L.w - t * 2, 0.16, L.d - t * 2, balken), q.x, gy + L.h + 0.12, q.z, L.ry); }   // Decke zwischen die Waende, nicht darueber
+      satteldach(L.x, gy + L.h + 0.28, L.z, L.w, L.d, L.ry, 2.0);
+      add(box(0.7, 1.4, 0.7, stein), L.x + L.w * 0.3, gy + L.h + 1.7, L.z - L.d * 0.2, L.ry);
+      // Schaufenster neben der Tuer
+      fenster(L.x, L.z, L.ry, -(L.tuerB / 2 + seite / 2), gy + 1.9, hd + 0.03, 1.5, 1.4);
+      fenster(L.x, L.z, L.ry, L.tuerB / 2 + seite / 2, gy + 1.9, hd + 0.03, 1.5, 1.4);
+      // Tresen quer im Raum, dahinter ein Regal
+      { const q = W(0, -hd + 1.9);
+        add(box(L.w - t * 2 - 0.8, 1.05, 0.8, holz), q.x, gy + 0.97, q.z, L.ry);
+        add(box(L.w - t * 2 - 0.6, 0.08, 1.0, balken), q.x, gy + 1.52, q.z, L.ry); }   // Platte
+      for (const uy of [1.0, 1.7, 2.4]) { const q = W(0, -hd + t + 0.3);
+        add(box(L.w - t * 2 - 1.2, 0.08, 0.5, holz), q.x, gy + uy, q.z, L.ry); }
+      // ein paar Schachteln ins Regal, sonst steht es leer
+      { const rr = mulberry32(7);
+        for (let k = 0; k < 14; k++) { const uy = [1.1, 1.8, 2.5][k % 3], ux = -L.w / 2 + 1.2 + rr() * (L.w - 2.6);
+          const q = W(ux, -hd + t + 0.3);
+          add(box(0.3 + rr() * 0.25, 0.22 + rr() * 0.16, 0.3, mat(rr() < 0.5 ? 0xc9a86a : 0x8aa0b4, { ro: 0.9 })), q.x, gy + uy + 0.15, q.z, L.ry); } }
+      this.ladenTresen = W(0, -hd + 1.9);
+      this.ladenBoden = gy + 0.5;
+      // Die Figur haengt 0,56 m unter ihrem Gruppenpunkt - so steht der Angler am Wasser.
+      // Ohne diesen Zuschlag steckte der Haendler bis zur Brust im Dielenboden.
+      // Gemessen, nicht geraten: Die Figur schaut in ihrer Gruppe nach +z, und der Kunde
+      // steht noerdlich des Tresens, also bei groesserem z. Mit dem frueheren Zuschlag von
+      // PI drehte sie dem Laden den Ruecken zu und redete mit dem Regal.
+      { const q = W(0, -hd + 1.15);   // einen Schritt hinter dem Tresen
+        this.outfitterSetzen(q.x, gy + 0.5 + 0.56, q.z, L.ry); }
+      // Eine Lampe unter der Decke. Ein Raum mit Dach bekommt vom Himmel nichts ab, und
+      // ohne sie steht der Haendler im Dunkeln - gemessen war das Bild dort fast schwarz.
+      { const lamp = new THREE.PointLight(0xffe4b8, 14, 16, 1.6);
+        lamp.position.set(L.x, gy + L.h - 0.5, L.z); this.env.add(lamp);
+        const sch = box(0.5, 0.16, 0.5, mat(0xf0e2c4, { ro: 0.7 }));
+        sch.position.set(L.x, gy + L.h - 0.26, L.z); this.env.add(sch); }
     }
 
     // --- Das Revierbrett: eine Tafel auf zwei Pfosten. Daran haengt, wo man fischen darf.
@@ -3148,11 +3347,16 @@ export class World {
     // Meter lang, und wer faehrt, will die Strecke vor sich sehen und nicht das Dach.
     // Der Uferbogen faellt dabei weg - er ist fuer jemanden gedacht, der im Gebuesch steht.
     const fahrt = this._fahrt || 0;
-    const ox = clamp(cu * (por ? 0.13 : 0.42), -1.6, 1.6) * fw * (1 - fahrt);
-    const back0 = ((por ? 3.7 : 3.9) - uk * 1.1) * (1 - fahrt) + 8.4 * fahrt;
+    // Im Laden ist kein Platz fuer einen Kameraarm von vier Metern: Er steckte in der
+    // Rueckwand, und das Bild war braun. Drinnen rueckt sie dicht auf und tiefer.
+    const innen = this.river && this.river.imLaden && this.river.imLaden(cxp, cz) ? 1 : 0;
+    this._innen = (this._innen || 0) + (innen - (this._innen || 0)) * Math.min(1, dt * 5);
+    const ik = this._innen;
+    const ox = clamp(cu * (por ? 0.13 : 0.42), -1.6, 1.6) * fw * (1 - fahrt) * (1 - ik);
+    const back0 = (((por ? 3.7 : 3.9) - uk * 1.1) * (1 - fahrt) + 8.4 * fahrt) * (1 - ik) + 1.75 * ik;
     // Drift und Drill: Kamera steigt und schaut steiler aufs Wasser - sonst verdeckt der Angler die Fliege, und die Spiegelung den Fisch darunter
     this._lift = (this._lift || 0) + ((this.lift || 0) - (this._lift || 0)) * Math.min(1, dt * 2.2);
-    const lift = this._lift, cy = ((por ? 2.75 : 2.25) - pit * 1.3 + lift * (por ? 2.3 : 1.9) + uk * 1.9) * (1 - fahrt) + (3.6 - pit * 1.3) * fahrt;
+    const lift = this._lift, cy = (((por ? 2.75 : 2.25) - pit * 1.3 + lift * (por ? 2.3 : 1.9) + uk * 1.9) * (1 - fahrt) + (3.6 - pit * 1.3) * fahrt) * (1 - ik) + (1.95 - pit * 1.1) * ik;
     // Steht hinter dem Angler ein Baum oder Busch, rueckt die Kamera naeher heran statt ins Laub zu geraten
     let want = back0, drin = 0;
     // Am Steuer gilt die Ausweichregel nicht. Sie fragt, ob der Angler in einem Busch
@@ -3180,9 +3384,11 @@ export class World {
     const gh = this.river ? Math.max(0, this.river.heightAt(camX, camZ)) : 0;
     this.camera.position.set(camX + Math.sin(t * 0.4) * 0.025, Math.max(cy, gh + 0.7) + Math.sin(t * 0.7) * 0.018, camZ);
     this._look = this._look || new THREE.Vector3(px - 2, 0.3, -4);
-    const lo = (-clamp(cu * (por ? 0.42 : 0.68), -2.4, 2.4) + (focus ? (focus.x - cxp) * 0.12 : 0)) * fw;
+    // Der Blick rueckt sonst zur Flussmitte hin - drinnen gibt es keine, und der
+    // Haendler stand dadurch am Bildrand statt vor einem.
+    const lo = (-clamp(cu * (por ? 0.42 : 0.68), -2.4, 2.4) + (focus ? (focus.x - cxp) * 0.12 : 0)) * fw * (1 - ik);
     const turned = yaw !== this._yawPrev || pit !== this._pitPrev; this._yawPrev = yaw; this._pitPrev = pit;
-    const vor = 4.6 + 7.0 * fahrt;   // beim Fahren schaut die Kamera weiter voraus
+    const vor = (4.6 + 7.0 * fahrt) * (1 - ik) + 2.6 * ik;   // beim Fahren weiter voraus, im Laden kuerzer
     _d.set(cxp + lo * yc - vor * ys, 0.45 + pit * 7 - lift * 0.45, cz - lo * ys - vor * yc);
     if (focus && lift > 0.01) { const b = lift * 0.75; _d.x += (focus.x - _d.x) * b; _d.z += (focus.z - _d.z) * b; }   // Blickpunkt wandert zur Fliege bzw. zum Fisch
     this._look.lerp(_d, turned ? Math.min(1, dt * 14) : kk);
