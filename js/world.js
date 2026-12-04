@@ -1018,6 +1018,10 @@ export class World {
       // sonst frisst sich der Regler bis zum Anschlag hinunter und das Bild wird weich, ohne dass es schneller wird.
       if (this._rsWas && fps < this._rsWas + 3) {
         this._rsCeil = Math.min(1, this._rsCeil + 0.1); this.setScale(this.rs + 0.1);
+        // Steht das fest, darf die Notbremse nicht laenger auf einen Reglerstand warten,
+        // den es nie geben wird: Wer an den Pixeln nicht haengt, kommt sonst ewig bei
+        // 0,9 heraus und ruckelt weiter, waehrend die teuren Wasser-Durchgaenge laufen.
+        this._rsHilftNicht = true;
         this._rsCool = 900; this._rsWas = 0; return;   // rund 15 s Ruhe, dann darf er es wieder versuchen
       }
       this._rsWas = fps;
@@ -1872,8 +1876,7 @@ export class World {
           vec3 nmT=(texture2D(uGrassN,uvG).xyz*2.-1.)*vWgt.x+(texture2D(uPebN,uvP).xyz*2.-1.)*vWgt.y*1.4+(texture2D(uRockN,uvR).xyz*2.-1.)*vWgt.z*1.6;
           normal=normalize(normal+mat3(viewMatrix)*vec3(nmT.x,0.,-nmT.y)*0.95);`);
     };
-    const terrain = new THREE.Mesh(tg, tm); terrain.receiveShadow = true;
-    this.env.add(terrain);
+    for (const s of gitterStuecke(tg, NX, NZ, 4, 8)) { const m = new THREE.Mesh(s, tm); m.receiveShadow = true; this.env.add(m); }
 
     // Hintergrund: Hügel & Berge
     const bg = new THREE.PlaneGeometry(1000, 700, 150, 105); bg.rotateX(-Math.PI / 2); bg.translate(0, 0, -260);
@@ -1900,7 +1903,9 @@ export class World {
       bc[i * 3] = tmp.r * tint[0]; bc[i * 3 + 1] = tmp.g * tint[1]; bc[i * 3 + 2] = tmp.b * tint[2];
     }
     bg.setAttribute('color', new THREE.BufferAttribute(bc, 3)); bg.computeVertexNormals();
-    this.env.add(new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
+    const bgM = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    bgM.userData.fern = true;   // 31 500 Dreiecke, 260 m weit weg: hinter der Wasserflaeche kommt das nie vor
+    this.env.add(bgM);
 
     // Wasser
     const WX = 64, WZ = 500;
@@ -1934,8 +1939,10 @@ export class World {
     wg.setAttribute('aDepth', new THREE.BufferAttribute(aD, 1)); wg.setAttribute('aSpeed', new THREE.BufferAttribute(aS, 1));
     wg.setAttribute('aFoam', new THREE.BufferAttribute(aF, 1)); wg.setAttribute('aBank', new THREE.BufferAttribute(aB, 1));
     this.waterU.uMurk.value = murk;
-    const water = new THREE.Mesh(wg, new THREE.ShaderMaterial({ uniforms: this.waterU, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false }));
-    water.renderOrder = 2; this.env.add(water); this.water = water; this._needLayers = true;
+    const wmat = new THREE.ShaderMaterial({ uniforms: this.waterU, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false });
+    const water = new THREE.Group();
+    for (const s of gitterStuecke(wg, WX, WZ, 1, 12)) { const m = new THREE.Mesh(s, wmat); m.renderOrder = 2; m.userData.wasser = true; water.add(m); }
+    this.env.add(water); this.water = water; this._needLayers = true;
     this._rsCool = 120; this._rsAcc = []; this._rsGood = 0;   // nach dem Aufbau erst einmal einschwingen lassen
 
     // Dunst ueber dem Wasser: morgens dicht, nachts ueber dem waermeren Wasser wieder,
@@ -2677,6 +2684,11 @@ export class World {
     this.clearFish();
     const ort = makeOrt();
     this.river = ort;
+    // Im Dorf gibt es kein Wasser. Das stand hier bisher nicht, und die Wasserflaeche
+    // des letzten Reviers blieb als Zeiger stehen: Das Spiegelbild wurde jedes zweite
+    // Bild fuer eine Flaeche gezeichnet, die gar nicht mehr in der Szene haengt - ein
+    // voller zweiter Durchgang durchs ganze Dorf, fuer nichts.
+    this.water = null;
     this.imOrt = true; this.tore = null;
     this.hatchOn = 0; this.bugsBase = false; this.bugs.visible = false;   // kein Schlupf ohne Fluss
     const rv = { id: 'ort', season: 1, pal, bankMax: 3, bankSlope: 0.2, trees: 0.5, quests: [] };
@@ -3975,7 +3987,25 @@ export class World {
     const R = this.renderer, U = this.waterU, cam = this.camera;
     if (this._needLayers) {   // alles, was unter Wasser sichtbar sein kann, zusaetzlich auf Ebene 1
       this._needLayers = false;
-      this.env.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o !== this.water && !o.userData.air) o.layers.enable(1); });
+      // Ebene 1 ist der Durchgang, den die Wasserflaeche bricht. Gesehen wird davon nur,
+      // was hinter dem Wasser liegt - ein Baum am Ufer, ein Haus, die Berge am Horizont
+      // kommen dort nie vor. Bisher lief die halbe Welt mit - im Revier 285 Netze von
+      // 285; jetzt bleiben von 282 geprueften 101 uebrig.
+      const bb = new THREE.Box3();
+      this.env.traverse(o => {
+        if (!o.isMesh || o.isInstancedMesh || o.userData.wasser || o.userData.air || o.userData.fern || !o.geometry) return;
+        bb.setFromObject(o);
+        // Die Hoehe entscheidet, nicht der Abstand zum Fluss. Eine zweite Regel - was
+        // weiter als zehn Meter neben der Mitte steht, faellt auch weg - sah richtig
+        // aus und war es nicht: Sie nahm 45 Steine und 19 Uferbaenke mit, und das Bild
+        // aenderte sich auf der halben Flaeche. Die Wasserfarbe haengt naemlich nicht
+        // nur am Bild, sondern auch an dessen Tiefenpuffer: Fehlt dort, was hinter dem
+        // Wasser liegt, wird die Dicke unendlich und das Wasser deckt zu.
+        // Gemessen, Anteil geaenderter Bildpunkte: Hoehenregel 0,8 %, Abstandsregel 49 %
+        // (Rauschen 0,3 %).
+        if (bb.min.y > 0.5) return;                               // steht ganz ueber dem Wasserspiegel
+        o.layers.enable(1);
+      });
       for (const o of this.scene.children) if (o !== this.env && o !== this.sky) o.traverse(c => c.layers.enable(1));   // Angler, Rute, Schnur, Fische, Licht
     }
     // Bugwelle: Position des Anglers, ob er im Wasser steht, wie schnell er watet
@@ -3986,23 +4016,30 @@ export class World {
       this._slow = dt > 0.042 ? this._slow + dt : Math.max(0, this._slow - dt * 2);
       // Notbremse, erst wenn der Aufloesungsregler am Anschlag ist: erst Bloom und Strahlen, dann das Wasser,
       // die Kantenglaettung bleibt bis zuletzt
-      if (this._slow > 4 && (!this.rsAuto || this.rs <= 0.77)) {
+      if (this._slow > 4 && (!this.rsAuto || this.rs <= 0.77 || this._rsHilftNicht)) {
         if (!this._cheap) { this._cheap = true; this._slow = 0; } else if (this.fxWater) { this.fxWater = false; this._slow = 0; } else this.fxPost = false;
       }
     }
     const post = this.fxPost && this.mainRT, out = post ? this.mainRT : null;
     const fx = this.fxWater && this.water && this.sceneRT;
     U.uFx.value = fx ? 1 : 0;
+    // Je Bild hoechstens einer der beiden teuren Nebendurchgaenge, nie beide zugleich:
+    // in geraden Bildern die Schattenkarte, in ungeraden das Spiegelbild. Die
+    // Schattenkarte lief bisher in jedem Bild - gemessen 3,5 bis 5 ms -, obwohl sich
+    // darin fast nichts bewegt: Die Sonne wandert ueber Minuten, und der Angler geht im
+    // Schritttempo. Dreissig Mal je Sekunde reicht dafuer, und so traegt kein Bild mehr
+    // beide Lasten auf einmal.
+    const halb = (this._frame = ((this._frame || 0) + 1) & 1), schatten = halb === 0;
     if (fx) {
       U.uNear.value = cam.near; U.uFar.value = cam.far;
       // 1) Szene unter Wasser: nur Ebene 1 (Grund, Steine, Fische, Angler) - Baeume und Gras braucht es dafuer nicht
       this.water.visible = false; R.shadowMap.autoUpdate = false;
       cam.layers.set(1); R.setRenderTarget(this.sceneRT); R.render(this.scene, cam); cam.layers.set(0);
       // 2) Bild auf den Schirm (Schatten werden hier aktualisiert; Spiegelbild stammt vom vorigen Durchgang)
-      this.water.visible = true; R.shadowMap.autoUpdate = true;
+      this.water.visible = true; R.shadowMap.autoUpdate = schatten;
       R.setRenderTarget(out); R.render(this.scene, cam);
       // 3) Spiegelbild fuer die naechsten Bilder: nur jedes zweite Bild, ohne Gras, nur ueber der Wasserlinie
-      if (((this._frame = (this._frame || 0) + 1) & 1) && U.uNoRefl.value < 0.5) {
+      if (halb && U.uNoRefl.value < 0.5) {
         const gv = this.grass ? this.grass.visible : false;
         this.water.visible = false; R.shadowMap.autoUpdate = false;
         if (this.grass) this.grass.visible = false;
@@ -4012,9 +4049,9 @@ export class World {
         R.setRenderTarget(this.reflRT); R.render(this.scene, m);
         R.clippingPlanes = this.noClip; R.setRenderTarget(null);
         if (this.grass) this.grass.visible = gv;
-        this.water.visible = true; R.shadowMap.autoUpdate = true;
+        this.water.visible = true; R.shadowMap.autoUpdate = schatten;
       }
-    } else { R.setRenderTarget(out); R.render(this.scene, cam); }
+    } else { R.shadowMap.autoUpdate = schatten; R.setRenderTarget(out); R.render(this.scene, cam); }
     if (post) this.runPost();
   }
 
@@ -4065,4 +4102,38 @@ export class World {
     R.shadowMap.autoUpdate = true;
   }
 }
+// Ein grosses Gitternetz in Stuecke zerlegen, die sich dieselben Puffer teilen. Jedes
+// Stueck bekommt nur einen eigenen Indexblock und eine eigene Huelle - kein Byte mehr
+// Speicher, keine Naht: Die Normalen stammen aus dem ganzen Netz, und die Schnitte
+// laufen auf vorhandenen Gitterlinien. Der Gewinn liegt im Sichtkegel: Gelaende und
+// Wasserflaeche sind je rund 65 000 Dreiecke und liefen bisher in jedem Durchgang
+// vollstaendig mit, auch die Haelfte hinter der Kamera.
+function gitterStuecke(g, NX, NZ, SX, SZ) {
+  const W1 = NX + 1, pos = g.attributes.position, out = [];
+  const bx = Math.ceil(NX / SX), bz = Math.ceil(NZ / SZ), pt = new THREE.Vector3();
+  for (let zz = 0; zz < NZ; zz += bz) for (let xx = 0; xx < NX; xx += bx) {
+    const x1 = Math.min(NX, xx + bx), z1 = Math.min(NZ, zz + bz), idx = [];
+    for (let iy = zz; iy < z1; iy++) for (let ix = xx; ix < x1; ix++) {
+      const a = ix + W1 * iy, b = ix + W1 * (iy + 1), c = (ix + 1) + W1 * (iy + 1), d = (ix + 1) + W1 * iy;
+      idx.push(a, b, d, b, c, d);
+    }
+    const s = new THREE.BufferGeometry();
+    for (const k in g.attributes) s.setAttribute(k, g.attributes[k]);
+    s.setIndex(idx);
+    // Die Huelle von Hand: computeBoundingSphere laeuft ueber alle Punkte des Puffers und
+    // nicht nur ueber die benutzten. Jedes Stueck waere damit so gross wie das ganze
+    // Netz, und der Sichtkegel koennte nichts wegwerfen.
+    const bb = new THREE.Box3();
+    for (let iy = zz; iy <= z1; iy++) for (let ix = xx; ix <= x1; ix++) {
+      const i = ix + W1 * iy;
+      bb.expandByPoint(pt.set(pos.getX(i), pos.getY(i), pos.getZ(i)));
+    }
+    s.boundingBox = bb;
+    const sp = s.boundingSphere = new THREE.Sphere();
+    bb.getCenter(sp.center); sp.radius = bb.getSize(pt).length() / 2;
+    out.push(s);
+  }
+  return out;
+}
+
 const _c = new THREE.Color();

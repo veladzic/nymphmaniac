@@ -1027,6 +1027,75 @@ Wer durch ein Tor fährt, soll keinen Fortschrittsbalken sehen. Statt des Ladebi
 
 **Nicht jede Reise geht durch ein Tor.** „Zurück am Einstieg" ist derselbe Fluss mit neu gesetzten Fischen — da fährt man nirgendwohin, und da bleibt der gewohnte Ladebildschirm.
 
+#### Es ruckelte — und der Regler, der dagegen helfen sollte, konnte es nicht
+
+Erst messen, dann bauen. Das Ergebnis der ersten Runde war eindeutig: Vom ganzen Bild steckten **7,8 von 8,6 ms in `world.update`**, und davon wieder **7,9 ms in `renderer.render`** — die Spielregeln selbst (Fische, Wurf, Haltung, Kamera) kosteten zusammen weniger als eine Millisekunde. `poseAngler` 0,2 ms, `setRig` 0,1 ms. Es lag am Zeichnen.
+
+Gezählt wurden **12,8 Aufrufe von `render` je Bild**. Aufgeschlüsselt nach Aufrufstelle, mit `gl.finish()` nach jedem Durchgang, damit nicht nur die Befehle, sondern auch deren Ausführung gemessen wird:
+
+| Durchgang | Größe | je Bild | Zeit |
+|---|---|---|---|
+| Hauptbild (mit Schattenkarte) | 1316×928 | 1× | 9,1 ms |
+| Szene unter Wasser | 658×464 | 1× | 3,1 ms |
+| Spiegelbild | 461×325 | jedes 2. | 2,8 ms |
+| elf Nachbearbeitungs-Durchgänge | klein | 1× | zusammen < 0,2 ms |
+
+**Die Nachbearbeitung war unschuldig.** Bloom, Strahlen, Verdeckung, Kantenglättung: elf bildfüllende Durchgänge, und alle zusammen unter 0,2 ms. Wer bei Rucklern zuerst den Bloom abschaltet, schaltet das Billigste ab.
+
+**Und die Auflösung war es auch nicht.** Derselbe Unterwasser-Durchgang, nur in verschiedene Ziele gezeichnet: 658×464 kostete 3,4 ms, 96×68 noch 1,6 ms. Die Schattenkarte mit 1536, 1024 und 768 Pixeln Kantenlänge: kein messbarer Unterschied. Pixel waren nicht das Problem, **Geometrie war es** — und damit konnte der Auflösungsregler nichts ausrichten. Er senkte auf 0,9, merkte zu Recht, dass es nichts brachte, ging zurück und wartete. Die Notbremse dahinter — erst sparsame Nachbearbeitung, dann die Wasser-Durchgänge weg — war aber an einen Reglerstand von 0,77 geknüpft, den es auf so einem Rechner nie gibt. Sie löste nie aus. Jetzt merkt sich der Regler, dass Pixel nicht helfen, und gibt die Bremse frei.
+
+#### Im Dorf wurde ein Fluss gespiegelt, den es dort nicht gibt
+
+Der größte einzelne Fund, und er stand in einer fehlenden Zeile. `buildRevier` legt die Wasserfläche an und schreibt sie nach `this.water`; `buildOrt` räumt die Szene leer, setzt `this.grass = null` — und ließ `this.water` stehen. Der Zeiger verwies danach auf ein Netz, das längst aus der Szene entfernt war, und die Bedingung `fxWater && this.water && sceneRT` war trotzdem wahr. Also lief im Dorf **jedes Bild ein Unterwasser-Durchgang und jedes zweite ein Spiegeldurchgang** — zwei zusätzliche Darstellungen des ganzen Dorfes, für eine Fläche, die gar nicht da war.
+
+Gemessen, abwechselnd hin und her, vier Runden: **6,2 ms je Bild vorher, 2,5 ms nachher.** Eine Zeile.
+
+#### Ein Netz, viele Stücke
+
+Gelände und Wasserfläche waren je ein einziges Netz — 64 976 und 64 000 Dreiecke — und liefen deshalb in **jedem** Durchgang vollständig mit: im Hauptbild, unter Wasser, im Spiegel und in der Schattenkarte. Auch die Hälfte hinter der Kamera, auch die vierzig Meter, die die Schattenkarte gar nicht abdeckt.
+
+Jetzt zerlegt `gitterStuecke()` beide in Stücke (Gelände 4×8, Wasser 1×12). Der Trick ist, dass die Stücke sich **dieselben Puffer teilen**: Jedes bekommt nur einen eigenen Indexblock. Kein Byte mehr Speicher, und vor allem keine Naht — die Normalen stammen aus dem ganzen Netz, berechnet vor der Zerlegung, und die Schnitte laufen auf vorhandenen Gitterlinien.
+
+**Eine Falle steckt darin:** `computeBoundingSphere()` läuft über alle Punkte des Puffers und nicht nur über die benutzten. Ohne eine von Hand gesetzte Hülle wäre jedes Stück so groß wie das ganze Netz gewesen, und der Sichtkegel hätte nichts wegwerfen können — die Zerlegung hätte genau nichts gebracht und 42 Zeichenaufrufe mehr gekostet.
+
+| | vorher | nachher |
+|---|---|---|
+| Hauptbild, Zeichenaufrufe | 463 | **350** |
+| Hauptbild, Dreiecke | 392 945 | **353 939** |
+| Schattenkarte, Dreiecke | 197 221 | **165 702** |
+
+#### Schattenkarte und Spiegelbild wechseln sich ab
+
+Die Schattenkarte wurde in **jedem** Bild neu gezeichnet — gemessen 3,5 bis 5 ms, wenn die Grafik langsam war. Dabei bewegt sich darin fast nichts: Die Sonne wandert über Minuten, der Angler geht im Schritttempo. Dreißig Mal je Sekunde reicht.
+
+Also: gerade Bilder zeichnen die Schattenkarte, ungerade das Spiegelbild. Beides lief vorher im selben Bild, und genau diese Bilder waren die langen — jetzt trägt kein Bild mehr beide Lasten auf einmal.
+
+#### Ebene 1 ist nicht die halbe Welt
+
+Der Unterwasser-Durchgang zeichnet „Ebene 1" — gedacht als Grund, Steine, Fische, Angler. Tatsächlich lag dort fast alles: **285 Netze von 285**, Bäume, Büsche, Häuser, die Berge am Horizont. Gesehen wird davon nur, was hinter der Wasserfläche liegt, also was unter die Wasserlinie reicht. Die Regel heißt jetzt: Hülle unterhalb von 0,5 m, sonst raus. 282 Netze werden geprüft, 101 bleiben.
+
+**Eine zweite Regel sah richtig aus und war es nicht.** „Was weiter als zehn Meter neben der Flussmitte steht, fällt auch weg" — das nahm 45 Steine und 19 Uferbänke mit, und das Bild änderte sich auf der halben Fläche. Der Grund steht nicht im Bild, sondern in dessen Tiefenpuffer: Das Wasser berechnet seine Dicke aus `linZ(uDepthT) - fz`. Fehlt dort, was hinter dem Wasser liegt, wird die Dicke unendlich, die Durchsicht geht auf null, und das Wasser deckt zu.
+
+Gemessen als Anteil geänderter Bildpunkte, bei einem Rauschen von 0,3 % (Schnee und Wellen bewegen sich auch ohne Zutun):
+
+| Regel | geänderte Bildpunkte |
+|---|---|
+| Höhenregel allein | 0,8 % — **nicht vom Rauschen zu unterscheiden** |
+| Abstandsregel dazu | 49 % |
+
+Die Abstandsregel ist wieder draußen.
+
+#### Was unter dem Strich herauskam
+
+Abwechselnd gemessen, alter und neuer Stand im selben Durchlauf, ganzes `world.update` mit `gl.finish()`:
+
+| | alt | neu |
+|---|---|---|
+| Revier (langsamer Zustand der Grafik) | 17,4 / 17,7 / 12,2 / 11,0 ms | **8,9 / 12,6 / 10,8 / 7,6 ms** |
+| Dorf | 7,0 / 6,2 / 6,1 / 6,3 ms | **2,4 / 4,0 / 2,5 / 3,0 ms** |
+
+Rund ein Drittel weniger am Wasser, rund 60 % weniger im Dorf. Und eine Erkenntnis fürs nächste Mal: Dieser Rechner schwankt zwischen zwei Zuständen um den Faktor fünf bis acht — dieselbe Szene kostete einmal 1,1 ms und eine Viertelstunde später 9,1 ms. Jede einzelne Messung ist darum wertlos; nur das direkte Hin und Her im selben Durchlauf sagt etwas.
+
 #### Der Flächen-Scanner
 
 Zwei Flächen auf derselben Ebene kann die Grafikkarte nicht auseinanderhalten: Sie sind gleich weit weg, und je nach Blickwinkel gewinnt mal die eine, mal die andere. Das Bild flimmert. Bisher habe ich solche Stellen gesucht, indem ich auf Screenshots gestarrt habe — das findet, was gerade im Bild ist, und sonst nichts.
