@@ -1011,6 +1011,22 @@ Zwei Drittel der Rechenzeit für etwas, das man nicht sieht: Die Fläche leuchte
 
 **Was es kostet:** 4 904 Dreiecke für beide Tore des Dorfes, Rendern auf der Talstraße 0,8 ms ohne und 1,0 ms mit (Rauschen ±0,3 ms), dazu 0,143 ms Rechenzeit. Der Flächen-Scanner meldet im Dorf weiterhin **0 Treffer**, jetzt bei 625 Quadern.
 
+#### Der Flug statt des Ladebalkens
+
+Wer durch ein Tor fährt, soll keinen Fortschrittsbalken sehen. Statt des Ladebildschirms läuft jetzt der Flug durchs Wurmloch: ein Schwall aus der Mitte, dann zehn Ringe aus Lichtfetzen, die auf einen zukommen und über den Bildrand hinauswachsen. In der Mitte steht, wohin es geht.
+
+**Alles ist `transform` und `opacity`, und das ist der ganze Trick.** Diese beiden Eigenschaften animiert der Browser auf dem Compositor, also im eigenen Faden. Der Hauptfaden steht beim Revierwechsel für ein paar hundert Millisekunden still — er baut Fluss, Ufer, Bewuchs und Fische neu —, und genau in dieser Zeit soll etwas zu sehen sein. Ein Canvas, auf das pro Bild gezeichnet wird, wäre eingefroren; eine CSS-Animation auf `transform` läuft weiter.
+
+**Gestrichelt, nicht durchgezogen.** Die erste Fassung hatte geschlossene Ringe, und das sah aus wie Wellen in einem Teich. Der Ereignishorizont besteht aus Fetzen, die auf Kreisbahnen liegen — und genau das ist ein gestrichelter Rand. Ein Wort Unterschied, und aus dem Teich wird ein Tunnel.
+
+**Die Drehung steckt im Bild, nicht in einer Regel je Ring.** Jeder Ring läuft dieselbe Animation, nur 0,11 s versetzt. Weil die Drehung Teil derselben Keyframes ist, stehen die Ringe dadurch auch verschieden weit gedreht: Der Versatz erledigt Tiefe und Drall auf einmal, ohne zehn Sonderfälle.
+
+**Und es geht schnell auf und schnell zu.** Der Ladebildschirm blendet über 0,55 s über — die richtige Zeit für einen Ladebildschirm und die falsche für ein Wurmloch. Beim Tor sind es 0,18 s: Man fällt hinein, man blendet nicht hinüber.
+
+**Dazu der Klang**, drei Schichten: ein weißes Rauschen, das aufreißt und zurückfällt, ein Sägezahn, der von 140 auf 38 Hz absackt, und darunter das stehende Summen des Horizonts. Ein einzelnes Rauschen klingt wie Wind, ein einzelner Ton wie ein Fehler.
+
+**Nicht jede Reise geht durch ein Tor.** „Zurück am Einstieg" ist derselbe Fluss mit neu gesetzten Fischen — da fährt man nirgendwohin, und da bleibt der gewohnte Ladebildschirm.
+
 #### Der Flächen-Scanner
 
 Zwei Flächen auf derselben Ebene kann die Grafikkarte nicht auseinanderhalten: Sie sind gleich weit weg, und je nach Blickwinkel gewinnt mal die eine, mal die andere. Das Bild flimmert. Bisher habe ich solche Stellen gesucht, indem ich auf Screenshots gestarrt habe — das findet, was gerade im Bild ist, und sonst nichts.

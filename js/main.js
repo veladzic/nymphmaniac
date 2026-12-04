@@ -104,8 +104,11 @@ const Load = { on: true, busy: false, n: 0, tot: 0, n0: 0, tot0: 0, t0: performa
 DefaultLoadingManager.onStart = () => { Load.busy = true; };
 DefaultLoadingManager.onProgress = (u, n, tot) => { Load.n = n; Load.tot = tot; };
 DefaultLoadingManager.onLoad = () => { Load.busy = false; };
-function showLoader(pre, title, sub, status, boot) {
+function showLoader(pre, title, sub, status, boot, tor) {
   const el = $('loader');
+  // Geht die Fahrt durch einen Ring, kommt nicht der Ladebildschirm, sondern der Flug.
+  el.classList.toggle('tor', !!tor);
+  if (tor) sfx.torAuf();
   $('ldPre').textContent = pre || '\u00a0'; $('ldSub').textContent = sub || '\u00a0'; $('ldStatus').textContent = status;
   if (title) $('ldTitle').textContent = title; else $('ldTitle').innerHTML = 'NYMPH<span>MANIAC</span>';
   $('ldTip').innerHTML = `<b>${T('Opas Rat')}</b>${T(pick(LD_TIPS))}`;
@@ -125,9 +128,11 @@ function loadTick() {   // jedes Bild: Fortschritt nachfuehren und ausblenden, s
   if (ready) { Load.on = false; const e = $('loader'); e.classList.add('out'); setTimeout(() => { if (!Load.on) e.classList.add('hidden'); }, 600); }
 }
 // Revierwechsel hinter dem Ladebildschirm: erst einblenden, dann die Strecke bauen (das Bauen haelt das Bild kurz an)
-function travel(i, fn, txt) {
+// tor: ob die Fahrt durch ein Tor geht. Das tut sie immer, ausser beim Neubeginn
+// derselben Strecke - da faehrt man nirgendwohin, die Fische stehen nur neu.
+function travel(i, fn, txt, tor = true) {
   const rv = REVIERE[i];
-  showLoader(T(SEASONS[rv.season - 1]), rv.name, rv.sub, txt || T('Unterwegs zum Revier …'));
+  showLoader(T(SEASONS[rv.season - 1]), rv.name, rv.sub, txt || T('Unterwegs zum Revier …'), false, tor);
   Load.hold = true;
   setTimeout(() => { fn(); Load.hold = false; Load.frames = 0; }, 600);
 }
@@ -1934,7 +1939,7 @@ function updateFahrt(dt) {
   // hinaus - und wer dort hinausfaehrt, sucht sich ein Revier aus.
   if (!imOrt && a.z > Z_RAND - 2.5 && !Load.hold) {
     S.auto.v = 0;
-    showLoader(T('Das Tal hinunter'), T('Das Dorf'), '', T('Unterwegs …'));
+    showLoader(T('Das Tal hinunter'), T('Das Dorf'), '', T('Unterwegs …'), false, true);
     Load.hold = true;
     setTimeout(() => { enterOrt(true); Load.hold = false; Load.frames = 0; }, 600);
     return;
@@ -2493,7 +2498,7 @@ document.addEventListener('mousedown', e => {
 document.addEventListener('pointerlockchange', () => {
   if (anschlag()) updateGauges();
 });
-$('btnRestart').addEventListener('click', () => { if (S.mode !== 'idle' || Load.on) return; S.yaw = 0; S.pitch = 0; travel(save.revier, () => { enterRevier(save.revier, false, true); toast(T('Zurück am Einstieg. Die Fische stehen neu.'), 2600); }); });
+$('btnRestart').addEventListener('click', () => { if (S.mode !== 'idle' || Load.on) return; S.yaw = 0; S.pitch = 0; travel(save.revier, () => { enterRevier(save.revier, false, true); toast(T('Zurück am Einstieg. Die Fische stehen neu.'), 2600); }, null, false); });
 
 // Anhieb / Drill
 function pressDown() { sfx.start(); if (S.mode === 'fight') S.hold = true; else if (S.mode === 'drift') strike(); else if (S.mode === 'gun') shoot(); else if (S.mode === 'foto') fotoAusloesen(); }

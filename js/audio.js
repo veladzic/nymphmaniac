@@ -356,6 +356,18 @@ export class Sfx {
     this.burst(0.13 + g * 0.09, (0.12 + g * 0.18) * a.k, 620 - g * 230, a.pan, 1.5);
     this.burst(0.3 + g * 0.2, (0.05 + g * 0.09) * a.k, 1500, a.pan, 0.7, false, 0.06);
   }
+  // Das Tor geht auf: erst der Schwall - weisses Rauschen, das aufreisst und
+  // zurueckfaellt -, darunter ein Ton, der absackt, und danach das stehende Summen des
+  // Horizonts. Drei Schichten, weil ein einzelnes Rauschen wie Wind klingt und ein
+  // einzelner Ton wie ein Fehler.
+  torAuf() {
+    this.burst(0.5, 0.55, 1100, 0, 0.5, true);
+    this.burst(1.0, 0.34, 280, 0, 0.45, true, 0.08);
+    this.tone(140, 38, 0.85, 0.3, 'sawtooth');
+    this.tone(320, 230, 1.6, 0.06, 'sine', 0.22);
+    this.tone(64, 58, 1.9, 0.09, 'sine', 0.3);
+  }
+
   chime() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.5, 0.13, 'sine', i * 0.11)); }
   fanfare() { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.8, 0.13, 'triangle', i * 0.14)); }
 }

@@ -12,6 +12,14 @@
 </head>
 <body>
 <div id="loader">
+  <!-- Der Flug durchs Wurmloch. Zehn Ringe, die aus der Mitte auf einen zukommen, und
+       davor der Schwall. Alles nur transform und opacity: Diese beiden Eigenschaften
+       animiert der Browser auf dem Compositor, also laeuft der Flug weiter, waehrend der
+       Hauptfaden das neue Revier baut und sonst alles stillsteht. -->
+  <div class="ld-tor" aria-hidden="true">
+    <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    <span class="kaw"></span>
+  </div>
   <div class="ld-in">
     <div class="ld-pre" id="ldPre">&nbsp;</div>
     <h1 id="ldTitle">NYMPH<span>MANIAC</span></h1>
