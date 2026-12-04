@@ -2340,12 +2340,13 @@ export class World {
   }
 
   // Ein Gast an einem Tisch. Sitzen heisst: das Becken auf Bankhoehe, der Oberschenkel
-  // nach vorn, der Unterschenkel zurueck. Die Bank liegt 0,52 m ueber den Dielen, die
-  // Huefte einer stehenden Figur 0,85 m ueber ihren Fuessen - die Differenz ist genau,
-  // wie weit die Figur sich setzt.
+  // nach vorn, der Unterschenkel hinunter. Die Bank liegt 0,52 m ueber den Dielen, die
+  // Huefte einer stehenden Figur 0,85 m ueber ihren Fuessen - gerechnet waeren das 0,33 m,
+  // gemessen schwebten die Knoechel dabei 14 cm ueber den Dielen. 0,39 m setzt sie ab:
+  // Huefte 1 cm in die Bank, Knoechel 8 cm ueber dem Boden, also genau auf der Sohle.
   gastSetzen(x, z, boden, ry, hemd) {
     const g = new THREE.Group();
-    g.position.set(x, boden + 0.56 - 0.33, z); g.rotation.y = ry;
+    g.position.set(x, boden + 0.56 - 0.39, z); g.rotation.y = ry;
     this.env.add(g);
     (this._anglerP || Promise.resolve(false)).then(ok => {
       if (!ok || !this.rig || !this.rig.o || !g.parent) return;
@@ -2353,10 +2354,13 @@ export class World {
       g.add(o); g.updateMatrixWorld(true);
       const rig = this.figurRig(o);
       const Xw = _a.set(1, 0, 0).applyQuaternion(g.quaternion);
+      // Vorzeichen wie beim Gehen: positiv ist hinten. Der Oberschenkel muss also
+      // nach vorn (negativ), der Unterschenkel von dort aus nach hinten (positiv).
+      // Andersherum sass niemand, sondern kniete rueckwaerts.
       for (const k of [rig.R, rig.L]) {
-        boneSwing(k.thigh, Xw, 1.45);
-        boneSwing(k.calf, Xw, -1.55);
-        boneSwing(k.foot, Xw, 0.2);
+        boneSwing(k.thigh, Xw, -1.45);
+        boneSwing(k.calf, Xw, 1.5);
+        boneSwing(k.foot, Xw, -0.15);
       }
       this.armeRunter(rig, _v2.set(0, 0, 1).applyQuaternion(g.quaternion),
         _rl0.set(1, 0, 0).applyQuaternion(g.quaternion), 0.3, 0.3);
@@ -2394,9 +2398,14 @@ export class World {
       g.updateMatrixWorld(true);
       const Xw = _a.set(1, 0, 0).applyQuaternion(g.quaternion);
       boneSwing(rig.spine, Xw, -0.05 * A);
+      // Bei boneSwing um die Rechte der Figur dreht ein positiver Winkel nach HINTEN.
+      // Das stand nirgends, und beide Vorzeichen waren falsch: Das Knie knickte nach
+      // hinten durch - gemessen lag es bis zu 16 cm hinter der Linie Huefte-Knoechel -,
+      // und gebeugt wurde es im Abstoss statt im Durchschwingen. Gemessen wird der
+      // Abstand des Knies von dieser Linie, in Blickrichtung: positiv ist richtig.
       for (const sx of [1, -1]) {
         const k = sx > 0 ? rig.R : rig.L, q = ph + (sx > 0 ? Math.PI : 0);
-        const hip = Math.sin(q) * 0.5 * A, knee = -(0.08 + Math.max(0, Math.sin(q + 0.9)) * 0.85) * A - 0.04;
+        const hip = -Math.sin(q) * 0.5 * A, knee = (0.08 + Math.max(0, Math.sin(q + 0.9)) * 0.85) * A + 0.04;
         boneSwing(k.thigh, Xw, hip);
         boneSwing(k.calf, Xw, knee);
         boneSwing(k.foot, Xw, -(hip + knee) * 0.6);
@@ -2408,7 +2417,7 @@ export class World {
       // andersherum, und gemessen stimmt es.
       const sw = Math.sin(ph) * 0.42 * A;
       this.armeRunter(rig, _v2.set(0, 0, 1).applyQuaternion(g.quaternion),
-        _rl0.set(1, 0, 0).applyQuaternion(g.quaternion), sw, -sw);
+        _rl0.set(1, 0, 0).applyQuaternion(g.quaternion), -sw, sw);
     }
   }
 
@@ -3249,9 +3258,13 @@ export class World {
     boneSwing(rig.spine, Xw, lean * 0.4 - 0.05 * A);
     boneSwing(rig.spine1, Xw, lean * 0.6);
     boneSwing(rig.neck, Xw, (drift || drill ? -0.18 : 0) * 0.4);
+    // Dieselben beiden Vorzeichen wie bei den Dorfleuten, und hier stand der Fehler
+    // zuerst: Positiv dreht bei boneSwing um die Rechte der Figur nach hinten. Dem
+    // zweiten Spieler knickten die Knie nach hinten durch, und niemand hat es gesehen -
+    // er steht meist zwanzig Meter weit weg und bewegt sich selten zu Fuss.
     for (const sx of [1, -1]) {
       const k = sx > 0 ? rig.R : rig.L, q = ph + (sx > 0 ? Math.PI : 0);
-      const hip = Math.sin(q) * 0.5 * A, knee = -(0.08 + Math.max(0, Math.sin(q + 0.9)) * 0.85) * A - 0.04;
+      const hip = -Math.sin(q) * 0.5 * A, knee = (0.08 + Math.max(0, Math.sin(q + 0.9)) * 0.85) * A + 0.04;
       boneSwing(k.thigh, Xw, hip);
       boneSwing(k.calf, Xw, knee);
       boneSwing(k.foot, Xw, -(hip + knee) * 0.6);

@@ -898,6 +898,23 @@ Jetzt gehen zwei ihre Wege — einer über den Platz an beiden Türen vorbei, ei
 
 **Ein Fehler fiel dabei nebenbei heraus.** Die Arme werden auf eine Richtung gezielt, und `boneAim` schreibt unterwegs in denselben Streuvektor `_v2`, in dem der Händler seine Blickrichtung hielt. Sein linker Arm klappte also herunter — und zielte dabei die Variable um, aus der danach sein rechter gerechnet wurde. Der rechte Arm zeigte seither dorthin, wo zuletzt der linke Unterarm hingezeigt hatte. Jetzt rettet `armeRunter` die Richtung in eigene Vektoren.
 
+**Beide Vorzeichen der Beine waren falsch, und es fiel erst im Bild auf.** Bei `boneSwing` um die Rechte der Figur dreht ein positiver Winkel nach **hinten**. Das stand nirgends, und die Formel, von der ich abgeschrieben habe, nahm das Gegenteil an. Die Folge: Die Knie knickten nach hinten durch, und gebeugt wurde im Abstoß statt im Durchschwingen — es sah aus, als brächen sich die Leute beim Gehen die Knie.
+
+Nachgemessen wird der **Abstand des Knies von der Linie Hüfte–Knöchel**, in Blickrichtung. Beim Menschen liegt das Knie vor dieser Linie; liegt es dahinter, knickt es verkehrt herum.
+
+| | vorher | jetzt |
+|---|---|---|
+| Knie beim Gehen, über eine Schrittfolge | −0,160 bis −0,000 m | **+0,041 bis +0,204 m** |
+| Fußweg | 0,67 m | 0,67 m |
+| Handweg | 0,32 m | 0,32 m |
+| Hand ↔ Fuß | −0,89 | −0,89 |
+
+Dass die Zahlen für Hand und Fuß gleich blieben, ist kein Zufall: Mit den Beinen dreht sich auch die Phase des Armschwungs um, also mussten die Arme mit. Vorher hatte ich sie nach der Messung allein umgedreht — da waren beide falsch und zueinander richtig.
+
+**Dieselbe Zeile steht beim zweiten Spieler.** Von dort habe ich sie abgeschrieben, und dort ist sie seit Monaten falsch: Dem Mitspieler knicken die Knie nach hinten durch, sobald er zu Fuß geht. Gesehen hat es niemand — er steht meistens zwanzig Meter weit weg und watet mehr, als er läuft. Jetzt stimmt es bei beiden.
+
+**Und die Gäste saßen nicht, sie knieten rückwärts** — derselbe Fehler, dieselbe Achse. Dazu kam ein Rechenfehler: Die Hüfte einer stehenden Figur liegt 0,85 m über ihren Füßen, die Bank 0,52 m über den Dielen, macht 0,33 m zum Absetzen. Gemessen schwebten die Knöchel dabei 14 cm über dem Boden. Mit 0,39 m sitzt die Hüfte 1 cm in der Bank und der Knöchel 8 cm über den Dielen — also genau auf der Sohle. Der Oberschenkel liegt waagerecht, 40 cm vor der Hüfte; das Knie 0,22 m vor der Linie.
+
 **Was es kostet:** acht Figuren, 57 000 Dreiecke. Gemessen mit `render()` + `gl.finish()`, vierzigmal, Median — einmal mit und einmal ohne die Figuren, im selben Bild:
 
 | | ohne | mit |
