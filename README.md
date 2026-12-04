@@ -69,6 +69,26 @@ Umgeschaltet wird, sobald der Browser `failed` meldet — oder nach 12 Sekunden 
 
 Die Verbindung läuft danach direkt zwischen den beiden Rechnern (WebRTC).
 
+**Wo einer steckt, ist nicht dasselbe wie welches Revier er zuletzt gewählt hat.** Im Dorf bleibt `save.revier` stehen — es sagt ja, wohin die Straße zurückführt —, und genau daran ist die Sicht aufeinander gescheitert. `enterRevier` meldete jeden Wechsel über die Leitung, `enterOrt` meldete gar nichts, und beide Seiten verglichen weiter dieselbe Zahl. Die Folge ging in beide Richtungen, beides mit zwei Tabs nachgemessen: Wer ins Dorf fuhr, sah seinen Mitspieler **43 m die Dorfstraße hinunter** stehen, und der sah ihn gleichzeitig auf dessen Dorfkoordinaten **mitten im Fluss** (`2,2 | 42,8`).
+
+Jetzt gibt es eine einzige Wahrheit darüber, wo man ist, und gesendet wie verglichen wird nur noch sie:
+
+```js
+const NET_ORT = -2;                      // kein Revier hat diese Nummer
+const wo = () => (imOrt ? NET_ORT : save.revier);
+```
+
+Dass das Dorf eine eigene Nummer bekommt statt gar keiner, fällt nebenbei richtig aus: **Zwei im Dorf sehen einander jetzt auch.** Vorher ging das nicht — und konnte auch nicht auffallen, weil niemand ins Dorf kam, ohne dem anderen im Wasser zu stehen. Die Probe, zwei Tabs, jeder Schritt gemessen:
+
+| ich | er | ich sehe ihn | er sieht mich |
+|---|---|---|---|
+| Rausche | Rausche | ja | ja |
+| Dorf | Rausche | nein | nein |
+| Dorf | Dorf | **ja** | **ja** |
+| Rausche | Dorf | nein | nein |
+
+**Und die Rute musste mit ins Dorf.** Die eigene wird dort längst eingepackt (`setRute(false)`); die fremde stand mit ausgefahrener Rute und hängender Schnur auf dem Dorfplatz. Auch das konnte vorher nicht auffallen.
+
 **Ihr seht einander waten, werfen, drillen und landen — aber jeder fischt seinen eigenen Besatz.** Niemand nimmt dem anderen einen Fisch weg, niemand scheucht dem anderen einen. Der Spielstand zählt nur lokal; Mehrspieler ist ein Nebenschauplatz, keine zweite Fortschrittslinie.
 
 | | |

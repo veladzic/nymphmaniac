@@ -3275,6 +3275,17 @@ export class World {
   // r: was net.lerped() liefert, oder null, wenn gerade niemand da ist.
   // gy ist die Gelaendehoehe am fremden Ort - nicht groundY(), das traegt schon
   // den Versatz der eigenen Figur in sich.
+  // Im Dorf ist die Rute eingepackt. Bei der eigenen Figur geschieht das laengst
+  // (setRute(false)); die fremde stand bisher mit ausgefahrener Rute und haengender
+  // Schnur auf dem Dorfplatz - weil der Mitspieler bis eben noch gar nicht ins Dorf
+  // kommen konnte, ohne dass man ihn im Fluss stehen sah.
+  remoteRuteAus() {
+    if (!this.remoteRod) return;
+    this.remoteRod.visible = this.remoteLine.visible = false;
+    for (const m of this.remoteSegs) m.visible = false;
+    this.remoteInd.visible = this.remoteFly.visible = this.remoteBead.visible = false;
+  }
+
   poseRemote(r, dt, gy) {
     // Rute und Schnur entstehen in buildRemote - die braucht es auch dann, wenn die
     // geklonte Figur den Kapselkoerper schon abgeloest hat.

@@ -140,16 +140,26 @@ const sfx = new Sfx(); sfx.on = save.set.sound; sfx.vol = save.set.vol;
 // netRevier ist das Revier der Gegenseite; nur wenn es mit dem eigenen uebereinstimmt,
 // wird die fremde Figur ueberhaupt gezeichnet.
 const net = new Net();
+// Wo einer steckt, ist nicht dasselbe wie welches Revier er zuletzt gewaehlt hat. Im Dorf
+// bleibt save.revier stehen - es sagt ja, wohin die Strasse zurueckfuehrt -, und genau
+// daran ist die Mehrspieler-Sicht gescheitert: Wer ins Dorf fuhr, meldete es nicht, und
+// beide verglichen weiter dieselbe Zahl. Die Folge ging in beide Richtungen - der eine
+// stand dem anderen auf der Dorfstrasse, der andere ihm mitten im Fluss.
+//
+// wo() ist darum die einzige Wahrheit darueber, wo man ist: das Revier, oder das Dorf.
+// Gesendet und verglichen wird nur noch sie, und enterOrt meldet sich wie enterRevier.
+const NET_ORT = -2;                      // kein Revier hat diese Nummer
+const wo = () => (imOrt ? NET_ORT : save.revier);
 let netRevier = -1, netName = '', netNote = '';
 net.onEvent = m => {
-  if (m.type === 'hallo') { netName = (m.name || '').slice(0, 24); netRevier = m.revier; toast(T('{0} ist am Wasser.', netName || T('Jemand')), 3200); netHello(); }
-  else if (m.type === 'revier') { netRevier = m.i; toast(T('{0} fischt jetzt: {1}', netName || T('Jemand'), T(REVIERE[m.i] ? REVIERE[m.i].name : '?')), 3000); }
-  else if (m.type === 'wurf') { if (netRevier === save.revier) { world.splash(m.x, m.z, 0.5 + (m.hart || 0) * 1.6); sfx.plop(m.x, m.z); } }
-  else if (m.type === 'fang') { toast(T('{0} hat {1} mit {2} cm gelandet.', netName || T('Jemand'), T(SPECIES[m.art] ? SPECIES[m.art].name : '?'), m.len), 4200); if (netRevier === save.revier) { world.splash(m.x, m.z, 1.2); sfx.splash(m.x, m.z, 1.2); } }
+  if (m.type === 'hallo') { netName = (m.name || '').slice(0, 24); netRevier = m.revier; toast(m.revier === NET_ORT ? T('{0} ist im Dorf.', netName || T('Jemand')) : T('{0} ist am Wasser.', netName || T('Jemand')), 3200); netHello(); }
+  else if (m.type === 'revier') { netRevier = m.i; toast(m.i === NET_ORT ? T('{0} ist im Dorf.', netName || T('Jemand')) : T('{0} fischt jetzt: {1}', netName || T('Jemand'), T(REVIERE[m.i] ? REVIERE[m.i].name : '?')), 3000); }
+  else if (m.type === 'wurf') { if (netRevier === wo()) { world.splash(m.x, m.z, 0.5 + (m.hart || 0) * 1.6); sfx.plop(m.x, m.z); } }
+  else if (m.type === 'fang') { toast(T('{0} hat {1} mit {2} cm gelandet.', netName || T('Jemand'), T(SPECIES[m.art] ? SPECIES[m.art].name : '?'), m.len), 4200); if (netRevier === wo()) { world.splash(m.x, m.z, 1.2); sfx.splash(m.x, m.z, 1.2); } }
   else if (m.type === 'tschuess') { netRevier = -1; toast(T('{0} hat aufgehört.', netName || T('Jemand')), 3000); }
 };
 let netSaidHello = false;
-const netHello = () => { if (netSaidHello) return; netSaidHello = true; net.send('hallo', { name: save.netName || '', revier: save.revier }); };
+const netHello = () => { if (netSaidHello) return; netSaidHello = true; net.send('hallo', { name: save.netName || '', revier: wo() }); };
 net.onState = st => {
   if (st === 'verbunden') { netSaidHello = false; netNote = ''; netHello(); }
   if (st === 'weg') { netRevier = -1; netName = ''; netNote = T('Die Verbindung ist abgerissen.'); toast(T('Verbindung verloren.'), 3200); }
@@ -276,7 +286,7 @@ function enterRevier(i, keep, amWasser) {
   checkOld(false);
   if (S.mode !== 'title') S.mode = 'idle';
   restTip();
-  net.send('revier', { i });
+  net.send('revier', { i: wo() });
   sfx.setRiver(rv.speed, cond.light.id);
   // Rauschquellen des Reviers: jeder Stein im stroemenden Wasser, gewichtet nach Groesse und Stroemung,
   // dazu die Wasserfaelle. Einmal je Revier gerechnet, der Klang fuehrt sie dann nur noch nach.
@@ -1796,6 +1806,9 @@ const sperrText = i => i < (save.frei || save.unlocked)
 
 function enterOrt(imAuto) {
   imOrt = true;
+  // Dasselbe, was enterRevier tut: sagen, wo man ist. Ohne diese Zeile hielt die
+  // Gegenseite einen weiter fuer jemanden, der am Wasser steht.
+  net.send('revier', { i: wo() });
   const pal = REVIERE[save.revier].pal;
   fish = []; respawn = []; kormSt = 'weg'; kormOpfer = null; ottSt = 'weg'; ottOpfer = null;
   river = world.buildOrt(cond, pal);
@@ -2257,7 +2270,7 @@ function showMulti(skipOffer) {
   const st = net.state;
   let h = `<h2>${T('Zu zweit fischen')}</h2>`;
   if (st === 'verbunden') {
-    h += `<p class="small"><b>${T('Verbunden.')}</b> ${netName ? T('Mit {0}.', netName) : ''} ${S.mode === 'title' ? T('Ihr seht einander, sobald ihr beide im selben Revier am Wasser steht.') : netRevier === save.revier ? T('Ihr steht im selben Revier.') : T('Ihr seid in verschiedenen Revieren – ihr seht einander erst im selben.')}</p>`;
+    h += `<p class="small"><b>${T('Verbunden.')}</b> ${netName ? T('Mit {0}.', netName) : ''} ${S.mode === 'title' ? T('Ihr seht einander, sobald ihr beide im selben Revier am Wasser steht.') : netRevier !== wo() ? T('Ihr seid in verschiedenen Revieren – ihr seht einander erst im selben.') : imOrt ? T('Ihr steht beide im Dorf.') : T('Ihr steht im selben Revier.')}</p>`;
     if (net.via === 'vermittler') h += `<p class="small">${T('Eure Netze lassen keine direkte Leitung zu – es läuft über den Vermittler. Das geht, ist aber einen Wimpernschlag träger.')}</p>`;
     h += `<button class="ghost danger" data-act="netoff">${T('Verbindung trennen')}</button>`;
   } else {
@@ -2944,14 +2957,17 @@ function frame(now) {
     sfx.setField({ x: S.px, z: S.pz, yaw: world.yaw, depth: river ? river.depthAt(S.px, S.pz) : 0, riffles: near, falls: world.fallSpots || [] });
   }
   // Mehrspieler: fuenfzehnmal je Sekunde den eigenen Zustand schicken, und den fremden
-  // zeichnen - aber nur, wenn die Gegenseite im selben Revier steht.
+  // zeichnen - aber nur, wenn die Gegenseite am selben Ort ist. Das Dorf zaehlt dabei
+  // als eigener Ort: Zwei im Dorf sehen einander, einer im Dorf und einer am Wasser
+  // nicht. Vorher wurde save.revier verglichen, und das steht im Dorf einfach still.
   if (net.on) {
     S.netT -= dt;
     if (S.netT <= 0) { S.netT = 1 / 15; S.rig = rigMode(); net.sendMove(S, S.wired ? S.wire : tip3()); }
   }
   {
-    const r = net.on && netRevier === save.revier ? net.lerped() : null;
+    const r = net.on && netRevier === wo() ? net.lerped() : null;
     if (r || world.remote) world.poseRemote(r, dt, r && river ? clamp(river.heightAt(r.px, r.pz) + (river.bodenPlus ? river.bodenPlus(r.px, r.pz) : 0), -1.05, 1.9) : 0);
+    if (imOrt) world.remoteRuteAus();
   }
   // Schritte: im Wasser schwappt es, am Ufer knirscht der Kies.
   // Gezaehlt wird die wirklich zurueckgelegte Strecke - im tiefen Wasser kommt der Angler
