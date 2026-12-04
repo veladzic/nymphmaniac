@@ -33,9 +33,9 @@ export const ORT = {
   // Stockwerke, betreten kann man nur das untere.
   innen: [
     { id: 'laden', name: 'Angelladen', x: 12, z: -10, w: 11, d: 9, h: 3.5, ry: 0,
-      wand: 0.34, tuerB: 2.0, reihen: 1, tresenU: 1.9 },
+      wand: 0.34, tuerB: 2.0, reihen: 1, tresenU: 1.9, ladenFarbe: 0x3d5566 },
     { id: 'gasthaus', name: 'Gasthaus zur Smaragda', x: 25, z: 5, w: 10, d: 11, h: 3.6, hoch: 6.6,
-      ry: -Math.PI / 2, wand: 0.34, tuerB: 2.0, reihen: 2, tresenU: 2.4,
+      ry: -Math.PI / 2, wand: 0.34, tuerB: 2.0, reihen: 2, tresenU: 2.4, ladenFarbe: 0x6b4a2c,
       // Die Einrichtung steht in oertlichen Koordinaten, und sie steht hier, weil der
       // Bau und die Kollision dieselbe Liste lesen muessen. Zwei Listen waeren zwei
       // Wahrheiten, die eine Weile uebereinstimmen und dann nicht mehr - und dann geht
@@ -60,8 +60,10 @@ export const ORT = {
   // Haeuser ohne Innen: Kulisse, begehbar nur aussen herum.
   // art: 'haus' | 'scheune' - entscheidet ueber Farbe, Hoehe und Dach
   haeuser: [
-    { id: 'haus1', art: 'haus', name: 'Haus', x: 12, z: 11.5, w: 8, d: 7, h: 5.2, ry: 0.06 },
-    { id: 'haus2', art: 'haus', name: 'Haus', x: 27, z: -18, w: 7.5, d: 6.5, h: 4.8, ry: -0.35 },
+    // wand und laden: Putzfarbe und Farbe der Fensterlaeden. Drei Haeuser im selben
+    // Grauweiss sahen aus wie dreimal dasselbe Haus - und genau das waren sie auch.
+    { id: 'haus1', art: 'haus', name: 'Haus', x: 12, z: 11.5, w: 8, d: 7, h: 5.2, ry: 0.06, wand: 0xdfc9a2, ladenFarbe: 0x3f5a46, holzstoss: true },
+    { id: 'haus2', art: 'haus', name: 'Haus', x: 27, z: -18, w: 7.5, d: 6.5, h: 4.8, ry: -0.35, wand: 0xccd3cf, ladenFarbe: 0x8a3f33 },
     { id: 'scheune', art: 'scheune', name: 'Scheune', x: 31, z: -6, w: 10, d: 8, h: 5.8, ry: 0.42 },
   ],
   // Das Revierbrett am Platz: hier steht, wo man fischen darf.

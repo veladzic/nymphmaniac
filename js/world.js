@@ -2765,7 +2765,14 @@ export class World {
     const balken = mat(0x9a8468, { map: kachel(T.bark, 4, 1), nm: kachel(T.barkN, 4, 1), ro: 1 });
     const dach = mat(0x8e5a48, { ro: 0.85 });
     const stein = mat(0xbdb6ab, { map: kachel(T.rock, 8, 2), nm: kachel(T.rockN, 8, 2), ro: 0.95 });
-    const glas = mat(0x1b242a, { ro: 0.08, me: 0.9, roh: true });
+    // Die Scheiben waren schwarze Loecher, und der Grund war ein Denkfehler: Sie standen
+    // als Metall in der Szene (me 0,9) mit einer fast schwarzen Grundfarbe. Bei einem
+    // Metall faerbt die Grundfarbe die Spiegelung - 0x1b242a sind zehn Prozent Grau, also
+    // kam vom Himmel ein Zehntel an, und das ist Schwarz. Glas ist aber kein Metall: Als
+    // Dielektrikum hat es eine feste Grundreflexion, die zum streifenden Blick hin
+    // zunimmt, und darunter liegt das dunkle Zimmer. Genau so sieht ein Fenster aus.
+    const glas = mat(0x2b3a46, { ro: 0.06, me: 0, roh: true });
+    glas.envMapIntensity = 2.2;   // die Umgebung ist ein Himmelsbild; eine Scheibe darf sie deutlich zeigen
     const tuerM = mat(0x7a5a3e, { map: T.bark, ro: 0.95 });
 
     // Satteldach: zwei geneigte Platten mit Ueberstand, dazu der First.
@@ -2779,6 +2786,24 @@ export class World {
       }
       add(box(0.26, 0.26, d + ueber * 2 + 0.1, dach), x, y + neig, z, ry);
     };
+    // Das Giebelfeld. Ueber der Wandkrone spannten sich bisher nur die zwei Dachplatten,
+    // und das Dreieck darunter war offen: Von der Schmalseite sah man unter das Dach und
+    // durch das Haus hindurch. Ein Haus, durch das man durchsieht, ist kein Haus.
+    //
+    // Es ist das einzige Teil im Dorf, das kein Quader ist - ein Dreieck laesst sich aus
+    // Quadern nur stufig bauen, und eine Treppe im Giebel sieht man sofort. Der
+    // Flaechen-Scanner prueft es darum nicht mit; dafuer steht es frei vor der Wandkrone.
+    const giebel = (x, y, z, w, d, ry, neig, m) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, neig); sh.closePath();
+      const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: false });
+      gg.translate(0, 0, -0.11);
+      for (const sgn of [-1, 1]) {
+        const o = new THREE.Mesh(gg, m);
+        o.position.set(x + sgn * (d / 2) * Math.sin(ry), y, z + sgn * (d / 2) * Math.cos(ry));
+        o.rotation.y = ry; o.castShadow = o.receiveShadow = true; this.env.add(o);
+      }
+    };
     // Fenster: Glas, Rahmen, Sprosse, Bank - und jedes Teil in seiner eigenen Tiefe.
     //
     // Die erste Fassung legte Laibung, Glas und Sprosse auf denselben Mittelpunkt. Zwei
@@ -2790,7 +2815,7 @@ export class World {
     //
     // Die Laibung ist jetzt kein Brett mehr, sondern ein Rahmen aus vier Leisten - sonst
     // deckt sie das Fenster zu, das sie einfassen soll.
-    const fenster = (hx, hz, ry, ux, uy, nz, bw = 1.0, bh = 1.3) => {
+    const fenster = (hx, hz, ry, ux, uy, nz, bw = 1.0, bh = 1.3, ladenM = null) => {
       const c = Math.cos(ry), si = Math.sin(ry);
       // nz ist der Abstand nach AUSSEN. Das Vorzeichen stand falsch herum, und damit
       // sassen alle Fenster in der gegenueberliegenden Wand - mitten im Mauerwerk statt
@@ -2809,6 +2834,14 @@ export class World {
         const q = P(du, 0.08); add(box(bw2, bh2, 0.09, holz), q.x, uy + dy, q.z, ry);       // Rahmen ringsum
       }
       { const q = P(0, 0.14); add(box(bw + R * 2 + 0.18, 0.1, 0.3, stein), q.x, uy - (bh + R) / 2 - 0.1, q.z, ry); }   // Bank
+      // Fensterlaeden, aufgeklappt an der Wand. Sie bringen Farbe und, wichtiger, eine
+      // zweite Tiefe: Ohne sie ist die Fassade eine Flaeche mit Loechern darin.
+      if (ladenM) for (const sg of [-1, 1]) {
+        const q = P(sg * (bw / 2 + R + 0.3), 0.12);
+        add(box(0.56, bh + R, 0.05, ladenM), q.x, uy, q.z, ry);
+        for (const dy of [-0.3, 0.3]) { const q2 = P(sg * (bw / 2 + R + 0.3), 0.155);
+          add(box(0.5, 0.06, 0.03, ladenM), q2.x, uy + dy, q2.z, ry); }   // zwei Querriegel
+      }
     };
 
     // Die Haeuser ohne Innen: Kulisse am Platz. Sie haben keine Tuer - wer eine Tuer
@@ -2816,17 +2849,47 @@ export class World {
     // Luege, die man beim ersten Versuch bemerkt.
     for (const h of ORT.haeuser) {
       const gy = ort.heightAt(h.x, h.z);
-      const wand = h.art === 'scheune' ? holz : putz2;
+      const wand = h.art === 'scheune' ? holz : mat(h.wand || 0xe2d8c6, { map: kachel(T.peb, 10, 6), nm: kachel(T.pebN, 10, 6), ro: 0.96 });
+      const ladenM = h.ladenFarbe ? mat(h.ladenFarbe, { map: kachel(T.bark, 3, 2), nm: kachel(T.barkN, 3, 2), ro: 0.9 }) : null;
+      const neig = h.art === 'scheune' ? 2.4 : 1.9;
       add(box(h.w + 0.22, 0.5, h.d + 0.22, stein), h.x, gy + 0.25, h.z, h.ry);     // Sockel
       add(box(h.w, h.h, h.d, wand), h.x, gy + h.h / 2 + 0.2, h.z, h.ry);
       if (h.art === 'scheune') {   // Riegel ueber der Holzwand
         for (const uy of [1.4, 3.2]) add(box(h.w + 0.06, 0.18, h.d + 0.06, balken), h.x, gy + uy, h.z, h.ry);
       }
-      satteldach(h.x, gy + h.h + 0.2, h.z, h.w, h.d, h.ry, h.art === 'scheune' ? 2.4 : 1.9);
+      satteldach(h.x, gy + h.h + 0.2, h.z, h.w, h.d, h.ry, neig);
+      giebel(h.x, gy + h.h + 0.2, h.z, h.w, h.d, h.ry, neig, h.art === 'scheune' ? balken : wand);
       add(box(0.7, 1.5, 0.7, stein), h.x + h.w * 0.26, gy + h.h + 1.6, h.z - h.d * 0.2, h.ry);   // Schornstein
-      const reihen = h.h > 6 ? 2 : 1, nf = Math.max(2, Math.round(h.w / 3.4));
-      for (let r = 0; r < reihen; r++) for (let k = 0; k < nf; k++)
-        fenster(h.x, h.z, h.ry, (k - (nf - 1) / 2) * (h.w / nf), gy + 1.9 + r * 2.5, h.d / 2 + 0.05);
+      // Vier Waende statt einer. Fenster sassen bisher nur in der oertlichen +z-Wand:
+      // Wer um ein Haus herumging - und im Dorf geht man herum -, stand vor drei
+      // leeren Flaechen. Jede Seite bekommt darum ihre eigene Drehung; der Helfer
+      // rechnet ohnehin alles aus ry, also ist eine Seite nur ein anderes ry.
+      // Die Scheune behaelt ihre zwei Giebelfenster: In eine Scheune gehoert Heu,
+      // nicht Aussicht.
+      const seiten = h.art === 'scheune'
+        ? [[h.ry, h.w, h.d / 2 + 0.05]]
+        : [[h.ry, h.w, h.d / 2 + 0.05], [h.ry + Math.PI, h.w, h.d / 2 + 0.05],
+           [h.ry + Math.PI / 2, h.d, h.w / 2 + 0.05], [h.ry - Math.PI / 2, h.d, h.w / 2 + 0.05]];
+      const reihen = h.h > 6 ? 2 : 1;
+      for (const [wry, bb, nz] of seiten) {
+        const nf = Math.max(2, Math.round(bb / 3.4));
+        for (let r = 0; r < reihen; r++) for (let k = 0; k < nf; k++)
+          fenster(h.x, h.z, wry, (k - (nf - 1) / 2) * (bb / nf), gy + 1.9 + r * 2.5, nz, 1.0, 1.3, ladenM);
+      }
+      // Ein Holzstoss an der Wand. Keine Tuer - wer eine Tuer sieht, will hindurch -,
+      // aber ein Zeichen, dass hier jemand wohnt, und es bricht die Kante des Kastens.
+      if (h.holzstoss) { const c = Math.cos(h.ry), si = Math.sin(h.ry), rr = mulberry32(21);
+        for (let k = 0; k < 18; k++) {
+          const ux = -h.w / 2 + 0.55 + (k % 6) * 0.42, uy = 0.32 + Math.floor(k / 6) * 0.3;
+          const uz = h.d / 2 + 0.38 + (rr() - 0.5) * 0.1;
+          const o = box(0.3, 0.28, 0.8 + rr() * 0.3, balken);
+          o.rotation.set(0, h.ry, 0); o.position.set(h.x + ux * c + uz * si, gy + uy, h.z - ux * si + uz * c);
+          o.castShadow = o.receiveShadow = true; this.env.add(o);
+        }
+        // Ein Pultdach darueber, damit der Stoss nicht einweicht.
+        { const q = { x: h.x + (-h.w / 2 + 1.6) * c + (h.d / 2 + 0.42) * si, z: h.z - (-h.w / 2 + 1.6) * si + (h.d / 2 + 0.42) * c };
+          add(box(3.1, 0.1, 1.5, dach), q.x, gy + 1.42, q.z, h.ry); }
+      }
     }
 
     // --- Die begehbaren Haeuser: Laden und Gasthaus. Ein Bauplan, zweimal gebaut.
@@ -2894,8 +2957,9 @@ export class World {
       satteldach(L.x, gy + HOCH + 0.28, L.z, L.w, L.d, L.ry, 2.0);
       add(box(0.7, 1.4, 0.7, stein), L.x + L.w * 0.3 * c, gy + HOCH + 1.7, L.z - L.w * 0.3 * si, L.ry);
       // Fenster: neben der Tuer, und je Stockwerk an den Laengsseiten
-      fenster(L.x, L.z, L.ry, -(L.tuerB / 2 + seite / 2), gy + 1.9, hd + 0.03, 1.5, 1.4);
-      fenster(L.x, L.z, L.ry, L.tuerB / 2 + seite / 2, gy + 1.9, hd + 0.03, 1.5, 1.4);
+      const ladenM = L.ladenFarbe ? mat(L.ladenFarbe, { map: kachel(T.bark, 3, 2), nm: kachel(T.barkN, 3, 2), ro: 0.9 }) : null;
+      fenster(L.x, L.z, L.ry, -(L.tuerB / 2 + seite / 2), gy + 1.9, hd + 0.03, 1.5, 1.4, ladenM);
+      fenster(L.x, L.z, L.ry, L.tuerB / 2 + seite / 2, gy + 1.9, hd + 0.03, 1.5, 1.4, ladenM);
       for (let r = 0; r < (L.reihen || 1); r++) for (const sg of [-1, 1]) for (const uz of [-L.d / 4, L.d / 4]) {
         // An den Seitenwaenden steht die Fensterflaeche quer: dieselbe Funktion, nur um
         // eine Vierteldrehung weiter und mit vertauschten Achsen.

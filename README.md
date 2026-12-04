@@ -924,6 +924,48 @@ Dass die Zahlen für Hand und Fuß gleich blieben, ist kein Zufall: Mit den Bein
 
 Auf dem Platz ist es nicht zu messen, in der Gaststube kostet es ein gutes halbes Bild von sechzehn. Das Rauschen der Messung liegt bei etwa ±0,3 ms.
 
+#### Ein Fenster sah aus wie ein Loch
+
+Von außen war jede Scheibe im Dorf schwarz. Nicht dunkel — schwarz, ohne jede Spiegelung, wie ein Loch in der Wand. Der Grund war ein Denkfehler im Material: Das Glas stand als **Metall** in der Szene (`metalness 0.9`) mit einer fast schwarzen Grundfarbe.
+
+Bei einem Metall färbt die Grundfarbe die Spiegelung. `0x1b242a` sind etwa zehn Prozent Grau, also kam vom Himmel ein Zehntel an — und ein Zehntel Himmel ist Schwarz. Glas ist aber kein Metall. Als Dielektrikum hat es eine feste Grundreflexion, die zum streifenden Blick hin zunimmt, und darunter liegt das dunkle Zimmer. Genau so sieht ein Fenster aus:
+
+```js
+const glas = mat(0x2b3a46, { ro: 0.06, me: 0, roh: true });
+glas.envMapIntensity = 2.2;   // die Umgebung ist ein Himmelsbild; eine Scheibe darf sie zeigen
+```
+
+Die Umgebung war die ganze Zeit da — `scene.environment` ist eine PMREM-Aufbereitung desselben Himmelsbildes, das über dem Tal hängt. Sie kam nur nicht durch.
+
+#### Durch den Giebel sah man hindurch
+
+Über der Wandkrone spannten sich bisher nur die zwei Dachplatten, und das Dreieck darunter war offen: Von der Schmalseite sah man unter das Dach und durch das Haus hindurch. Ein Haus, durch das man durchsieht, ist kein Haus.
+
+Das Giebelfeld ist das **einzige Teil im Dorf, das kein Quader ist** — ein Dreieck lässt sich aus Quadern nur stufig bauen, und eine Treppe im Giebel sieht man sofort. Es ist eine `Shape` mit drei Punkten, 22 cm tief extrudiert, zweimal gesetzt. Der Flächen-Scanner prüft nur Quader und sieht es darum nicht; dafür steht es frei vor der Wandkrone statt bündig darin.
+
+#### Drei leere Wände je Haus
+
+Fenster saßen nur in der örtlichen **+z**-Wand. Solange man an den Häusern vorbeifuhr, fiel das nicht auf. Seit man im Dorf zu Fuß geht, geht man um sie herum — und stand vor drei leeren Flächen.
+
+Der Helfer rechnet ohnehin alles aus `ry`, also ist eine zweite Seite nur ein anderes `ry`: `ry + π` für die gegenüberliegende Giebelwand, `ry ± π/2` für die beiden Traufseiten, wo die Länge der Wand nicht `w`, sondern `d` ist. Vier Zeilen Tabelle statt eines Sonderfalls je Wand. Die Scheune behält ihre zwei Giebelfenster: In eine Scheune gehört Heu, nicht Aussicht.
+
+Dazu kamen **Fensterläden**, aufgeklappt an der Wand, mit zwei Querriegeln. Sie bringen Farbe, und sie bringen eine zweite Tiefe — ohne sie ist die Fassade eine Fläche mit Löchern darin.
+
+#### Dreimal dasselbe Haus
+
+Die drei Kulissenhäuser standen im selben Grauweiß, mit derselben Dachneigung, in derselben Größenordnung. Sie sahen aus wie dreimal dasselbe Haus, und genau das waren sie auch. Jetzt steht in `ORT.haeuser` je eine Putzfarbe und eine Ladenfarbe:
+
+| | Putz | Läden |
+|---|---|---|
+| Haus am Platz | warmer Ocker `0xdfc9a2` | Dunkelgrün `0x3f5a46` |
+| Haus talauswärts | kühles Grau `0xccd3cf` | Ochsenblut `0x8a3f33` |
+| Angelladen | heller Putz | Blaugrau `0x3d5566` |
+| Scheune | Holz | keine |
+
+Am Haus am Platz liegt außerdem ein **Holzstoß** an der Wand, achtzehn Scheiter unter einem Pultdach. Keine Tür — wer eine Tür sieht, will hindurch —, aber ein Zeichen, dass hier jemand wohnt, und es bricht die Kante des Kastens.
+
+**Was es kostet:** 241 Teile und 2 868 Dreiecke mehr im Dorf (663 → 904 Netze, 272 014 → 274 882 Dreiecke). Gemessen auf dem Platz, `render()` + `gl.finish()`, 45-mal, Median: **1,3 ms vorher, 1,1 ms jetzt** — der Unterschied liegt unter dem Rauschen von etwa ±0,3 ms, weil die Teile klein sind und alles ohnehin dieselben paar Materialien teilt. Der Flächen-Scanner meldet im Dorf **0 Treffer** bei 571 geprüften Quadern.
+
 #### Der Flächen-Scanner
 
 Zwei Flächen auf derselben Ebene kann die Grafikkarte nicht auseinanderhalten: Sie sind gleich weit weg, und je nach Blickwinkel gewinnt mal die eine, mal die andere. Das Bild flimmert. Bisher habe ich solche Stellen gesucht, indem ich auf Screenshots gestarrt habe — das findet, was gerade im Bild ist, und sonst nichts.
