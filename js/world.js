@@ -1,6 +1,6 @@
 // 3D-Welt v2: realistischeres Wasser, Licht & Schatten, Vegetation, Felsen, Berge, Angler, Fische
 import * as THREE from './three.module.min.js';
-import { makeRiver, mulberry32, vnoise, LANE_X, Z_BRUECKE } from './river.js';
+import { makeRiver, mulberry32, vnoise, LANE_X, Z_BRUECKE, Z_RAND } from './river.js';
 import { ORT, LEUTE, makeOrt } from './ort.js';
 import { LOOK as FISH_LOOK } from './fishart.js';
 import { Fauna } from './fauna.js';
@@ -1792,7 +1792,7 @@ export class World {
     this.clearFish();
     const river = makeRiver(rv);
     this.river = river;
-    this.imOrt = false; this.tueren = null; this.leute = null;   // Tueren und Leute des Dorfes gibt es hier nicht mehr
+    this.imOrt = false; this.tueren = null; this.leute = null; this.tore = null;   // Tueren, Leute und Tore werden je Bau neu gesetzt
     const rnd = mulberry32(rv.seed * 7 + 3);
     const pal = rv.pal, tint = cond.light.tint, lid = cond.light.id;
     const C = hex => { const c = new THREE.Color(hex); c.r *= tint[0]; c.g *= tint[1]; c.b *= tint[2]; return c; };
@@ -2260,6 +2260,11 @@ export class World {
         () => { const z = 0.8 + rnd() * 1.4; return [z, 1]; }, [3.0, 1.9, 0.18]);
     }
     this.buildZugang(river, rv, C, obst);
+    // Am Talausgang, genau auf der Linie, an der die Fahrt ins Dorf umschlaegt
+    // (Z_RAND - 2,5): Man faehrt in den Ring, und waehrend man darin ist, blendet es ab.
+    { const A = river.STR[river.STR.length - 2], B = river.STR[river.STR.length - 1];
+      const zt = Z_RAND - 2.5, k = (zt - A.z) / (B.z - A.z);
+      this.torBauen(A.x + (B.x - A.x) * k, A.y + (B.y - A.y) * k, zt, Math.atan2(B.x - A.x, B.z - A.z)); }
     veg.visible = this.hi; this.grass = veg; this.env.add(veg);
     // bedeckt streut der Himmel diffus und traegt mehr, pralle Sonne weniger
     return river;
@@ -2672,7 +2677,7 @@ export class World {
     this.clearFish();
     const ort = makeOrt();
     this.river = ort;
-    this.imOrt = true;
+    this.imOrt = true; this.tore = null;
     this.hatchOn = 0; this.bugsBase = false; this.bugs.visible = false;   // kein Schlupf ohne Fluss
     const rv = { id: 'ort', season: 1, pal, bankMax: 3, bankSlope: 0.2, trees: 0.5, quests: [] };
     this._rv = rv; this._cond = cond;
@@ -3101,7 +3106,155 @@ export class World {
     this.autoSetzen(this.env, mat, box, C, { season: 1 }, ORT.ein.x, ort.heightAt(ORT.ein.x, ORT.ein.z), ORT.ein.z, ORT.ein.yaw, this.obst);
     this.grass = null;
     this.leuteBauen(ort);
+    // Die beiden Enden der Talstrasse: im Norden, wo man ankommt, im Sueden, wo es
+    // zurueck ans Wasser geht. Die Richtung kommt aus dem Streckenzug selbst und nicht
+    // aus einer Zahl von Hand - wer die Strasse einmal verlegt, verdreht sonst die Tore
+    // und merkt es erst im Bild.
+    for (const [zt, zv] of [[50, 46], [-44.5, -48]]) {
+      const nah = zz => { let b = ORT.STR[0], d = 1e9; for (const q of ORT.STR) { const e = Math.abs(q[1] - zz); if (e < d) { d = e; b = q; } } return b; };
+      const a = nah(zt), b = nah(zv);
+      this.torBauen(a[0], ort.heightAt(a[0], zt), zt, Math.atan2(b[0] - a[0], zv - zt));
+    }
     return ort;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Das Tor.
+  //
+  // An drei Stellen schlaegt die Fahrt um: am Talausgang jedes Reviers, wo der Wagen ins
+  // Dorf abbiegt, und an den beiden Enden der Talstrasse. Dort blendet das Bild ab, eine
+  // halbe Sekunde spaeter steht man woanders - und bisher stand dort nichts. Jetzt steht
+  // dort ein Ring, und man faehrt durch ihn hindurch, waehrend es abblendet.
+  //
+  // Der Ring ist flach, kein Schlauch: aussen ein Zylindermantel, innen einer, davor und
+  // dahinter je ein Kreisring. Eine Torusgeometrie waere eine Zeile gewesen, haette aber
+  // einen runden Querschnitt - und genau daran erkennt man das falsche Tor.
+  //
+  // Er steckt 55 cm im Boden. Die Oeffnung faengt damit knapp ueber der Fahrbahn an,
+  // statt einen Meter darueber, und der Wagen faehrt hindurch statt dagegen.
+  torBauen(x, gy, z, ry) {
+    const Ro = 3.45, Ri = 2.45, D = 0.8, cy = Ri + 0.1;
+    const g = new THREE.Group();
+    g.position.set(x, gy, z); g.rotation.y = ry; this.env.add(g);
+
+    const stein = new THREE.MeshStandardMaterial({ color: 0x8c9096, roughness: 0.58, metalness: 0.32, side: THREE.DoubleSide });
+    const dunkel = new THREE.MeshStandardMaterial({ color: 0x4e535a, roughness: 0.7, metalness: 0.25, side: THREE.DoubleSide });
+    const mantel = (r) => {
+      const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, D, 48, 1, true), stein);
+      o.rotation.x = Math.PI / 2;
+      o.position.y = cy; o.castShadow = o.receiveShadow = true; g.add(o);
+    };
+    mantel(Ro); mantel(Ri);
+    for (const sg of [-1, 1]) {   // Vorder- und Rueckseite
+      const o = new THREE.Mesh(new THREE.RingGeometry(Ri, Ro, 48), stein);
+      o.position.set(0, cy, sg * D / 2);
+      o.receiveShadow = true; g.add(o);
+    }
+    // Der innere Ring: die Spur, auf der die Zeichen stehen. Nur dunkler gehalten - ein
+    // Kranz aus neununddreissig Zeichen waere Schrift, und Schrift auf drei Zentimeter
+    // liest niemand; sie waere bloss Rauschen auf dem Stein.
+    for (const sg of [-1, 1]) {
+      const o = new THREE.Mesh(new THREE.RingGeometry(Ri + 0.05, Ri + 0.5, 44), dunkel);
+      o.position.set(0, cy, sg * (D / 2 + 0.012));
+      g.add(o);
+    }
+
+    // Neun Chevrons, bernsteinfarben. Bei stehendem Wurmloch sind alle neun eingerastet,
+    // also leuchten auch alle neun - ein Tor mit dunklen Chevrons und offenem Horizont
+    // behauptet zwei verschiedene Dinge gleichzeitig.
+    const kerze = new THREE.MeshStandardMaterial({ color: 0xffa23a, emissive: 0xff8a1e, emissiveIntensity: 1.5, roughness: 0.4 });
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI / 2 + k * (Math.PI * 2 / 9);
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const setz = (o, rad, dz) => { o.position.set(ca * rad, cy + sa * rad, dz); o.rotation.z = a - Math.PI / 2; g.add(o); };
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.8, D + 0.3), stein);
+      b1.castShadow = true; setz(b1, Ro - 0.2, 0);
+      // Auf beiden Seiten. Durch dieses Tor faehrt man in beide Richtungen, also gibt es
+      // keine Rueckseite - und die erste Fassung hatte die Chevrons nur vorn, weshalb
+      // man beim Hinfahren neun graue Kloetze sah.
+      for (const sg of [-1, 1]) {
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.34, 0.12), kerze);
+        setz(b2, Ro - 0.3, sg * (D / 2 + 0.22));
+      }
+    }
+
+    // Der Ereignishorizont. Ein Gitter in der Ringebene, aussen auf den Rand gezogen -
+    // so bleibt im Inneren ein Netz, das sich bewegen laesst, waehrend der Rand rund
+    // bleibt. CircleGeometry haette nur den Mittelpunkt und den Rand, also nichts
+    // dazwischen, was waben koennte.
+    const Rh = Ri - 0.02, N = 28;
+    const geo = new THREE.PlaneGeometry(Rh * 2, Rh * 2, N, N);
+    const pa = geo.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const px = pa.getX(i), py = pa.getY(i), r = Math.hypot(px, py);
+      if (r > Rh) { pa.setX(i, px / r * Rh); pa.setY(i, py / r * Rh); }
+    }
+    const base = new Float32Array(pa.array);
+    const tex = this.torTextur();
+    const horizont = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      color: 0x16459c, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.35,
+      map: tex, roughness: 0.16, metalness: 0, side: THREE.DoubleSide }));
+    horizont.position.y = cy; g.add(horizont);
+
+    // Ein Licht davor: Der Horizont leuchtet, also muss er auch etwas anleuchten. Ohne
+    // das haengt eine helle Scheibe in einer Szene, die nichts davon merkt.
+    // In der Ringebene, nicht davor: ein Licht leuchtet nach allen Seiten, und so
+    // bekommt die Rueckseite denselben Schein wie die Vorderseite.
+    const licht = new THREE.PointLight(0x5c93ff, 6, 15, 1.7);
+    licht.position.set(0, cy - 0.6, 0); g.add(licht);
+
+    (this.tore = this.tore || []).push({ geo, base, licht });
+  }
+
+  // Die Textur des Horizonts: helle Fetzen auf Spiralarmen, nach aussen duenner werdend.
+  // Einmal gebaut und von jedem Tor geteilt - gedreht wird sie ohnehin fuer alle
+  // gemeinsam, und zwei Tore stehen nie so nah beieinander, dass das auffiele.
+  torTextur() {
+    if (this._torTex) return this._torTex;
+    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const c = cv.getContext('2d');
+    const gr = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    gr.addColorStop(0, '#9ec8ff'); gr.addColorStop(0.45, '#2f63c8'); gr.addColorStop(1, '#0c2560');
+    c.fillStyle = gr; c.fillRect(0, 0, S, S);
+    const rr = mulberry32(7);
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 220; i++) {
+      const t = Math.pow(rr(), 0.6), rad = t * S * 0.47;
+      const a = rr() * Math.PI * 2 + t * 2.4;                 // der Versatz macht aus Speichen Spiralen
+      const x = S / 2 + Math.cos(a) * rad, y = S / 2 + Math.sin(a) * rad;
+      const len = 3 + (1 - t) * 14, br = 1 + rr() * 1.6;
+      c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2);
+      c.fillStyle = 'rgba(220,238,255,' + (0.1 + (1 - t) * 0.5).toFixed(3) + ')';
+      c.beginPath(); c.ellipse(0, 0, len * (0.3 + rr() * 0.7), br, 0, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+    const t2 = new THREE.CanvasTexture(cv);
+    t2.center.set(0.5, 0.5); t2.colorSpace = THREE.SRGBColorSpace;
+    return (this._torTex = t2);
+  }
+
+  // Ein Bild des Horizonts. Gewabert wird in der Ringebene nach vorn und hinten, aus
+  // drei Sinuswellen: eine, die von der Mitte nach aussen laeuft, eine, die um die Mitte
+  // kreist, und eine kurze, schnelle darueber. Eine einzelne Welle sieht man als Welle;
+  // drei, deren Perioden sich nicht teilen, sieht man als Bewegung.
+  torUpdate(dt) {
+    const t = (this._torT = (this._torT || 0) + dt);
+    for (const to of this.tore) {
+      const p = to.geo.attributes.position, b = to.base;
+      for (let i = 0; i < p.count; i++) {
+        const x = b[i * 3], y = b[i * 3 + 1];
+        const r = Math.hypot(x, y), a = Math.atan2(y, x);
+        p.setZ(i, Math.sin(r * 2.9 - t * 2.1) * 0.10 + Math.sin(a * 4 + t * 1.3) * 0.055 + Math.sin(r * 6.1 + t * 3.3) * 0.04);
+      }
+      // Die Normalen werden absichtlich NICHT neu gerechnet. Gemessen kostet das bei
+      // zwei Toren 0,398 ms je Bild statt 0,143 - zwei Drittel der Rechenzeit des Tores
+      // fuer etwas, das man nicht sieht: Die Flaeche leuchtet aus der Emissionskarte,
+      // und emittiertes Licht kennt keine Normale. Die Wellen zeigen sich im Umriss und
+      // im schraegen Blick, und dafuer reicht die Verschiebung allein.
+      p.needsUpdate = true;
+      to.licht.intensity = 5.6 + Math.sin(t * 2.3) * 0.9;
+    }
+    if (this._torTex) this._torTex.rotation = t * 0.07;
   }
 
   // Kaustiken auf ein beliebiges Material legen: das Sonnenlicht, das die bewegte Oberflaeche
@@ -3673,6 +3826,7 @@ export class World {
       tu.g.rotation.y = tu.zu + (tu.auf - tu.zu) * e;
     }
     if (this.leute) this.leuteUpdate(dt, px, pz);
+    if (this.tore) this.torUpdate(dt);
     this._fahrt = (this._fahrt || 0) + ((this._fahrtZiel || 0) - (this._fahrt || 0)) * Math.min(1, dt * 2.4);
     const kk = Math.min(1, dt * 3);
     this.camZ += (pz - this.camZ) * kk; this.camX += (px - this.camX) * kk;

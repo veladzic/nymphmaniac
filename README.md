@@ -986,6 +986,31 @@ Am Haus am Platz liegt außerdem ein **Holzstoß** an der Wand, achtzehn Scheite
 
 **Was es kostet:** 241 Teile und 2 868 Dreiecke mehr im Dorf (663 → 904 Netze, 272 014 → 274 882 Dreiecke). Gemessen auf dem Platz, `render()` + `gl.finish()`, 45-mal, Median: **1,3 ms vorher, 1,1 ms jetzt** — der Unterschied liegt unter dem Rauschen von etwa ±0,3 ms, weil die Teile klein sind und alles ohnehin dieselben paar Materialien teilt. Der Flächen-Scanner meldet im Dorf **0 Treffer** bei 571 geprüften Quadern.
 
+#### Das Tor
+
+An drei Stellen schlägt die Fahrt um: am Talausgang jedes Reviers, wo der Wagen ins Dorf abbiegt, und an den beiden Enden der Talstraße. Dort blendet das Bild ab, eine halbe Sekunde später steht man woanders — und dort stand bisher nichts. Jetzt steht dort ein Ring, und man fährt durch ihn hindurch, während es abblendet.
+
+**Der Ring ist flach, kein Schlauch.** Außen ein Zylindermantel, innen einer, davor und dahinter je ein Kreisring. `TorusGeometry` wäre eine Zeile gewesen, hat aber einen runden Querschnitt — und genau daran erkennt man das falsche Tor. Außen 3,45 m, innen 2,45 m, 80 cm tief.
+
+**Er steckt 55 cm im Boden.** Die Mitte liegt auf `Ri + 0,1`, nicht auf `Ro + 0,1`: Damit fängt die Öffnung knapp über der Fahrbahn an statt einen Meter darüber, und der Wagen fährt hindurch statt dagegen. Nachgesehen an allen drei Stellen — Straße ja, Abstand zum nächsten Haus über 30 m: Das Tor hat keine Kollision, es steht nur da.
+
+**Die Chevrons sitzen auf beiden Seiten.** Die erste Fassung hatte sie nur vorn, und weil `ry` aus dem Straßenzug kommt, zeigte „vorn" ins Dorf: Beim Hinfahren sah man neun graue Klötze. Durch dieses Tor fährt man in beide Richtungen, also gibt es keine Rückseite. Aus demselben Grund steht das Licht **in** der Ringebene statt davor.
+
+**Der Ereignishorizont ist ein Gitter, kein Kreis.** `CircleGeometry` hat den Mittelpunkt und den Rand und nichts dazwischen — nichts, was waben könnte. Stattdessen ein 28×28-Raster, dessen äußere Punkte auf den Radius gezogen werden: innen ein Netz, außen trotzdem rund. Gewabert wird aus drei Sinuswellen, einer von innen nach außen laufenden, einer um die Mitte kreisenden und einer kurzen schnellen darüber. Eine einzelne Welle sieht man als Welle; drei, deren Perioden sich nicht teilen, sieht man als Bewegung.
+
+**Die Normalen werden absichtlich nicht nachgerechnet.** Das war die einzige Stelle, an der das Tor wirklich etwas kostete:
+
+| | zwei Tore, je Bild |
+|---|---|
+| Verschieben **und** `computeVertexNormals()` | 0,398 ms |
+| nur verschieben | **0,143 ms** |
+
+Zwei Drittel der Rechenzeit für etwas, das man nicht sieht: Die Fläche leuchtet aus der Emissionskarte, und emittiertes Licht kennt keine Normale. Die Wellen zeigen sich im Umriss und im schrägen Blick, und dafür reicht die Verschiebung allein.
+
+**Das Flimmern kommt aus einer Leinwand.** 220 helle Fetzen auf Spiralarmen, nach außen dünner werdend, einmal auf ein 256er-Canvas gezeichnet und als `map` **und** `emissiveMap` gelegt; gedreht wird die Textur mit 0,07 rad/s. Alle Tore teilen dieselbe — zwei stehen nie so nah beieinander, dass das auffiele.
+
+**Was es kostet:** 4 904 Dreiecke für beide Tore des Dorfes, Rendern auf der Talstraße 0,8 ms ohne und 1,0 ms mit (Rauschen ±0,3 ms), dazu 0,143 ms Rechenzeit. Der Flächen-Scanner meldet im Dorf weiterhin **0 Treffer**, jetzt bei 625 Quadern.
+
 #### Der Flächen-Scanner
 
 Zwei Flächen auf derselben Ebene kann die Grafikkarte nicht auseinanderhalten: Sie sind gleich weit weg, und je nach Blickwinkel gewinnt mal die eine, mal die andere. Das Bild flimmert. Bisher habe ich solche Stellen gesucht, indem ich auf Screenshots gestarrt habe — das findet, was gerade im Bild ist, und sonst nichts.
